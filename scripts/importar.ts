@@ -2,7 +2,7 @@
  * Importador de linha de comando (mesmos adaptadores e regras do assistente web).
  *
  *   npx dotenv -e .env.neon -- tsx scripts/importar.ts --email admin@x.com [--uf RJ]
- *        [--confirmar] [--ciente-avisos] [--publicar] [--retificacao "motivo"] [--autorizar-duplicidade] arquivo1 [arquivo2...]
+ *        [--confirmar] [--ciente-avisos] [--publicar] [--retificacao "motivo"] [--autorizar-duplicidade] [--manter-composicoes] arquivo1 [arquivo2...]
  *
  * Sem --confirmar, apenas analisa e valida (nada vai para as tabelas definitivas).
  */
@@ -12,7 +12,7 @@ import { criarExecutor } from "../src/lib/banco/executor";
 import { arquivoDeBytes } from "../src/lib/importacao/leitores/arquivo";
 import { identificar, lerEmLotes } from "../src/lib/importacao/processar";
 import {
-  confirmarImportacao, gravarLote, iniciarImportacao, publicarBase, validarBase, validarImportacao, registrarFalha,
+  confirmarImportacao, gravarLote, opcaoComposicoesAnteriores, iniciarImportacao, publicarBase, validarBase, validarImportacao, registrarFalha,
 } from "../src/lib/importacao/servico";
 
 const proxy = process.env.HTTPS_PROXY ?? process.env.https_proxy;
@@ -20,7 +20,7 @@ if (proxy) setGlobalDispatcher(new ProxyAgent(proxy));
 
 function args() {
   const a = process.argv.slice(2);
-  const o = { email: "", uf: "RJ", confirmar: false, ciente: false, publicar: false, retificacao: null as string | null, autorizar: false, arquivos: [] as string[] };
+  const o = { email: "", uf: "RJ", confirmar: false, ciente: false, publicar: false, retificacao: null as string | null, autorizar: false, manterComposicoes: false, arquivos: [] as string[] };
   for (let i = 0; i < a.length; i++) {
     const x = a[i];
     if (x === "--email") o.email = a[++i];
@@ -30,6 +30,7 @@ function args() {
     else if (x === "--publicar") o.publicar = true;
     else if (x === "--retificacao") o.retificacao = a[++i];
     else if (x === "--autorizar-duplicidade") o.autorizar = true;
+    else if (x === "--manter-composicoes") o.manterComposicoes = true;
     else o.arquivos.push(x);
   }
   if (!o.email || o.arquivos.length === 0) throw new Error("Uso: importar.ts --email <admin> [opções] arquivos...");
@@ -74,12 +75,17 @@ async function main() {
     [ini.importacaoId],
   );
   for (const r of ocorr) console.log(`  [${r.severidade}] ${r.regra}: ${r.n} registro(s) — ex.: ${r.exemplo}`);
+  const anteriores = await opcaoComposicoesAnteriores(ex, ini.importacaoId);
+  if (anteriores) {
+    console.log(`Composições sem analítica: ${anteriores.semAnalitica}; a base de ${anteriores.competencia} tem a analítica de ${anteriores.mantidas}` +
+      ` (${anteriores.componentesSemItem} componente(s) sem insumo neste mês). ${o.manterComposicoes ? "Serão MANTIDAS (--manter-composicoes)." : "Use --manter-composicoes para mantê-las."}`);
+  }
   if (v.status !== "VALIDADA" || !o.confirmar) {
     console.log(o.confirmar ? "Não confirmada (há erros)." : "Somente análise (use --confirmar para gravar).");
     return;
   }
   const t1 = Date.now();
-  await confirmarImportacao(ex, ini.importacaoId, { usuarioId: u.id, cienteAvisos: o.ciente });
+  await confirmarImportacao(ex, ini.importacaoId, { usuarioId: u.id, cienteAvisos: o.ciente, manterComposicoesAnteriores: o.manterComposicoes && !!anteriores });
   const [g] = await ex.consulta<{ resumo: { gravado: unknown } }>(`SELECT resumo FROM importacao WHERE id = $1`, [ini.importacaoId]);
   console.log(`Confirmada em ${((Date.now() - t1) / 1000).toFixed(1)} s: ${JSON.stringify(g.resumo.gravado)}`);
   if (o.publicar) {

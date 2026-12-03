@@ -371,10 +371,65 @@ export async function validarImportacao(ex: Executor, importacaoId: string): Pro
 // 4. Confirmação (uma única transação)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Composições analíticas da competência anterior (arquivo de composições ausente)
+// ---------------------------------------------------------------------------
+
+export interface OpcaoComposicoesAnteriores {
+  /** revisão publicada mais recente, de competência anterior, da mesma fonte e UF */
+  baseRevisaoId: string;
+  competencia: string; // MM/AAAA
+  numero: number;
+  /** composições desta importação sem analítica no arquivo */
+  semAnalitica: number;
+  /** quantas delas têm analítica na base anterior (serão mantidas) */
+  mantidas: number;
+  /** componentes dessas composições cujo insumo não consta desta importação (ficarão sem preço) */
+  componentesSemItem: number;
+}
+
+/**
+ * Quando a importação traz composições SEM a analítica (ex.: SCO sem o FGV07),
+ * oferece manter as composições analíticas da base publicada mais recente:
+ * mesma estrutura (componentes e coeficientes), com os preços desta importação.
+ * null = não se aplica (todas têm analítica, ou não há base anterior publicada).
+ */
+export async function opcaoComposicoesAnteriores(ex: Executor, importacaoId: string): Promise<OpcaoComposicoesAnteriores | null> {
+  const [r] = await ex.consulta<{ base_revisao_id: string | null; competencia: string; numero: number; sem_analitica: number; mantidas: number; componentes_sem_item: number }>(
+    `WITH imp AS (
+       SELECT i.id, b.fonte_id, b.uf, b.competencia,
+              ARRAY(SELECT x->>'codigo' FROM jsonb_array_elements(i.resumo->'identificacao'->'regimes') x) AS regimes
+         FROM importacao i JOIN base_revisao r ON r.id = i.base_revisao_id JOIN base_mensal b ON b.id = r.base_id WHERE i.id = $1),
+     anterior AS (
+       SELECT r.id, r.numero, b.competencia FROM base_revisao r JOIN base_mensal b ON b.id = r.base_id, imp
+        WHERE b.fonte_id = imp.fonte_id AND b.uf = imp.uf AND b.competencia < imp.competencia AND r.status = 'PUBLICADA'
+        ORDER BY b.competencia DESC, r.numero DESC LIMIT 1),
+     sem AS (
+       SELECT DISTINCT s.codigo FROM staging.stg_item s
+        WHERE s.importacao_id = $1 AND s.tipo = 'COMPOSICAO'
+          AND NOT EXISTS (SELECT 1 FROM staging.stg_componente c WHERE c.importacao_id = $1 AND c.composicao_codigo = s.codigo)),
+     mant AS (
+       SELECT bc.* FROM base_composicao bc
+         JOIN item_referencia ir ON ir.id = bc.item_id AND ir.tipo = 'COMPOSICAO'
+         LEFT JOIN regime rg ON rg.id = bc.regime_id, anterior, imp
+        WHERE bc.base_revisao_id = anterior.id AND ir.codigo IN (SELECT codigo FROM sem)
+          AND (bc.regime_id IS NULL OR rg.codigo = ANY(imp.regimes)))
+     SELECT (SELECT id FROM anterior) AS base_revisao_id, (SELECT to_char(competencia, 'MM/YYYY') FROM anterior) AS competencia,
+            (SELECT numero FROM anterior) AS numero, (SELECT count(*)::int FROM sem) AS sem_analitica,
+            (SELECT count(DISTINCT item_id)::int FROM mant) AS mantidas,
+            (SELECT count(*)::int FROM mant m JOIN composicao_componente cc ON cc.composicao_versao_id = m.composicao_versao_id
+               JOIN item_referencia ci ON ci.id = cc.componente_item_id
+              WHERE NOT EXISTS (SELECT 1 FROM staging.stg_item s WHERE s.importacao_id = $1 AND s.tipo = ci.tipo::text AND s.codigo = ci.codigo)) AS componentes_sem_item`,
+    [importacaoId],
+  );
+  if (!r?.base_revisao_id || r.sem_analitica === 0 || r.mantidas === 0) return null;
+  return { baseRevisaoId: r.base_revisao_id, competencia: r.competencia, numero: r.numero, semAnalitica: r.sem_analitica, mantidas: r.mantidas, componentesSemItem: r.componentes_sem_item };
+}
+
 export async function confirmarImportacao(
   ex: Executor,
   importacaoId: string,
-  p: { usuarioId: string; cienteAvisos: boolean },
+  p: { usuarioId: string; cienteAvisos: boolean; manterComposicoesAnteriores?: boolean },
 ): Promise<void> {
   const [imp] = await ex.consulta<{ status: string; avisos: number; base_revisao_id: string; fonte_id: string }>(
     `SELECT i.status, i.base_revisao_id, b.fonte_id,
@@ -386,6 +441,8 @@ export async function confirmarImportacao(
   if (imp.status !== "VALIDADA") throw new ErroImportacao(`Somente importações validadas podem ser confirmadas (situação atual: ${imp.status}).`, "SITUACAO");
   if (imp.avisos > 0 && !p.cienteAvisos) throw new ErroImportacao(`Há ${imp.avisos} avisos. Confirme que tomou ciência deles.`, "AVISOS");
 
+  const anterior = p.manterComposicoesAnteriores ? await opcaoComposicoesAnteriores(ex, importacaoId) : null;
+  if (p.manterComposicoesAnteriores && !anterior) throw new ErroImportacao("Não há composições analíticas de competência anterior publicada para manter.", "SEM_ANTERIOR");
   const I = importacaoId;
   const cmds: Comando[] = [
     // trava e reconfere a situação dentro da transação
@@ -490,6 +547,32 @@ export async function confirmarImportacao(
               LEFT JOIN regime rg ON rg.fonte_id = $2 AND rg.codigo = t.regime_codigo`,
       params: [imp.base_revisao_id, imp.fonte_id],
     },
+    // opção do administrador: composições sem analítica no arquivo mantêm a analítica
+    // (mesma versão: componentes e coeficientes) da base publicada anterior; os
+    // preços dos insumos e da composição são os desta importação
+    ...(anterior ? [{
+      sql: `INSERT INTO base_composicao (base_revisao_id, item_id, regime_id, composicao_versao_id)
+            SELECT $1, bc.item_id, bc.regime_id, bc.composicao_versao_id
+              FROM base_composicao bc
+              JOIN item_referencia ir ON ir.id = bc.item_id AND ir.tipo = 'COMPOSICAO'
+              LEFT JOIN regime rg ON rg.id = bc.regime_id
+             WHERE bc.base_revisao_id = $2
+               AND ir.codigo IN (SELECT s.codigo FROM staging.stg_item s WHERE s.importacao_id = $3 AND s.tipo = 'COMPOSICAO'
+                                   AND NOT EXISTS (SELECT 1 FROM staging.stg_componente c WHERE c.importacao_id = $3 AND c.composicao_codigo = s.codigo))
+               AND (bc.regime_id IS NULL OR rg.codigo IN (SELECT x->>'codigo' FROM importacao i, jsonb_array_elements(i.resumo->'identificacao'->'regimes') x WHERE i.id = $3))
+               AND NOT EXISTS (SELECT 1 FROM base_composicao n WHERE n.base_revisao_id = $1 AND n.item_id = bc.item_id AND n.regime_id IS NOT DISTINCT FROM bc.regime_id)`,
+      params: [imp.base_revisao_id, anterior.baseRevisaoId, I],
+    }, {
+      sql: `UPDATE importacao SET resumo = resumo || jsonb_build_object('composicoesMantidas', jsonb_build_object(
+              'competencia', $2::text, 'revisao', $3::int, 'baseRevisaoId', $4::text,
+              'quantidade', (SELECT count(*) FROM base_composicao n WHERE n.base_revisao_id = $5 AND n.composicao_versao_id IN (SELECT composicao_versao_id FROM base_composicao WHERE base_revisao_id = $4::uuid))))
+             WHERE id = $1`,
+      params: [I, anterior.competencia, anterior.numero, anterior.baseRevisaoId, imp.base_revisao_id],
+    }, {
+      sql: `INSERT INTO auditoria (usuario_id, acao, entidade, entidade_id, depois)
+            VALUES ($1, 'COMPOSICOES_ANTERIORES_MANTIDAS', 'importacao', $2, jsonb_build_object('competencia', $3::text, 'revisao', $4::int, 'composicoes', $5::int))`,
+      params: [p.usuarioId, I, anterior.competencia, anterior.numero, anterior.mantidas],
+    }] as Comando[] : []),
     // conferências finais de integridade da carga
     {
       sql: `SELECT imp_exigir(

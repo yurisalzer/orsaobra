@@ -106,7 +106,7 @@ export const adaptadorScoXlsx: Adaptador = {
         arquivos: pacotes.flatMap((p) => (["6", "7", "4"] as Rel[]).filter((r) => achados.has(`${p}${r}`)).map((r) => ({ nome: nomeArq(achados.get(`${p}${r}`)!), papel: `${PAPEL[r]} — ${NOME_REGIME[p]}` }))),
         dataEmissao: null,
         observacoes: [
-          ...sem7.map((p) => `Sem o Catálogo das composições (FGV07) no pacote ${p === "O" ? "onerado (O)" : "desonerado (D)"}: entram os serviços e os elementares com os preços publicados, mas não as composições analíticas (componentes e coeficientes). Se o FGV07 for publicado depois, importe-o como retificação.`),
+          ...sem7.map((p) => `Sem o Catálogo das composições (FGV07) no pacote ${p === "O" ? "onerado (O)" : "desonerado (D)"}: entram os serviços e os elementares com os preços publicados, mas não as composições analíticas (componentes e coeficientes). Na confirmação você poderá optar por manter as composições analíticas da competência publicada mais recente, com os preços deste mês. Se o FGV07 for publicado depois, importe-o como retificação.`),
           ...(pacotes.length === 1 ? [`Somente o pacote ${pacotes[0] === "O" ? "onerado (O)" : "desonerado (D)"} foi enviado; envie o outro para ter os dois regimes.`] : []),
           "O pacote desonerado (D) usa códigos próprios para os serviços e a mão de obra (ex.: AD 04.05.0706 ≙ AD 05.05.0706).",
           "Preço do serviço = valor publicado no catálogo de itens de serviço (FGV06); a composição (FGV07) é guardada como publicada.",

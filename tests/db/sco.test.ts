@@ -7,6 +7,8 @@ import { montarRelatorio } from "@/lib/relatorios/montar";
 import { arquivo, SCO_XLSX } from "../importacao/ajuda";
 import { prisma } from "./ajuda";
 import { carregarAmostras, importarPublicar } from "./carga";
+import { identificar, lerEmLotes } from "@/lib/importacao/processar";
+import { confirmarImportacao, gravarLote, iniciarImportacao, opcaoComposicoesAnteriores, publicarBase, validarBase, validarImportacao } from "@/lib/importacao/servico";
 
 let ex: Executor;
 let u: string;
@@ -61,5 +63,43 @@ describe("SCO-Rio no banco", () => {
     const et2 = await criarEtapa(ex, o2.revisaoId, v2, { titulo: "Sondagens" }, u); v2 = et2.versao;
     await adicionarItem(ex, o2.revisaoId, v2, { etapaId: et2.id, itemReferenciaId: await idDe("AD 04.05.0706 (A)"), quantidade: "10" }, u);
     expect((await carregarRevisao(ex, o2.revisaoId)).itens[0]).toMatchObject({ custoUnitario: "183.5500", precoTotal: "1835.50" });
+  });
+
+  it("sem o FGV07: oferece manter as composições analíticas da competência anterior, com os preços do mês", async () => {
+    // pacote "10/2026" sem o catálogo de composições; mão de obra MOD002450 com preço novo
+    const arqs = SCO_XLSX().filter((f) => !f.includes("FGV07")).map((p) => arquivo(p));
+    const id = await identificar(arqs, { uf: "RJ" });
+    const ident = { ...id.identificacao, competencia: "2026-10" };
+    const imp = async () => {
+      const ini = await iniciarImportacao(ex, { ident, usuarioId: u, arquivos: id.originais.map((o) => ({ ...o, sha256: o.sha256.replace(/^./, "f") })) });
+      await lerEmLotes(id, (l) => gravarLote(ex, ini.importacaoId, l));
+      await ex.consulta(`UPDATE staging.stg_preco SET valor = 30.00 WHERE importacao_id = $1 AND codigo = 'MOD002450' AND regime_codigo = 'SEM_DESONERACAO'`, [ini.importacaoId]);
+      await validarImportacao(ex, ini.importacaoId);
+      return ini;
+    };
+    const ini = await imp();
+    const o = await opcaoComposicoesAnteriores(ex, ini.importacaoId);
+    expect(o).toMatchObject({ baseRevisaoId: rev, competencia: "09/2026", mantidas: 10, componentesSemItem: 0 });
+    expect(o!.semAnalitica).toBeGreaterThanOrEqual(10);
+
+    await confirmarImportacao(ex, ini.importacaoId, { usuarioId: u, cienteAvisos: true, manterComposicoesAnteriores: true });
+    await validarBase(ex, ini.baseRevisaoId, u);
+    await publicarBase(ex, ini.baseRevisaoId, u);
+    const novas = await prisma.baseComposicao.findMany({ where: { baseRevisaoId: ini.baseRevisaoId } });
+    const antigas = await prisma.baseComposicao.findMany({ where: { baseRevisaoId: rev } });
+    expect(novas).toHaveLength(10);
+    expect(new Set(novas.map((n) => n.composicaoVersaoId))).toEqual(new Set(antigas.map((a) => a.composicaoVersaoId)));
+    const resumo = (await prisma.importacao.findUniqueOrThrow({ where: { id: ini.importacaoId } })).resumo as { composicoesMantidas: unknown };
+    expect(resumo.composicoesMantidas).toMatchObject({ competencia: "09/2026", quantidade: 10 });
+
+    // CPU na base nova: mesma composição, preço do insumo de 10/2026
+    const obra = await criarObra(ex, { nome: "Obra 10/2026" }, u);
+    const orc = await criarOrcamento(ex, { obraId: obra, titulo: "Sondagens 10/2026", bases: [{ baseRevisaoId: ini.baseRevisaoId, regime: "SEM_DESONERACAO" }] }, u);
+    let v = (await carregarRevisao(ex, orc.revisaoId)).revisao.versao;
+    const et = await criarEtapa(ex, orc.revisaoId, v, { titulo: "Sondagens" }, u); v = et.versao;
+    await adicionarItem(ex, orc.revisaoId, v, { etapaId: et.id, itemReferenciaId: await idDe("AD 05.05.0706 (A)"), quantidade: "1" }, u);
+    const cpu = await montarRelatorio(ex, orc.revisaoId, "cpu", { emitidoPor: "Teste" });
+    const linhas = cpu.secoes[0].tabela!.linhas.map((l) => l.celulas.map((c) => celula(c).valor));
+    expect(linhas.find((x) => x[1] === "MOD002450")).toMatchObject({ 5: "2.5000000000", 7: "30", 8: "75.00" });
   });
 });

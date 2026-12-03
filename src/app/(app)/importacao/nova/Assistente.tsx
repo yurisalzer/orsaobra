@@ -39,6 +39,8 @@ export function Assistente() {
   const [importacaoId, setImportacaoId] = useState<string | null>(null);
   const [validacao, setValidacao] = useState<Validacao | null>(null);
   const [ciente, setCiente] = useState(false);
+  /** decisão do administrador sobre manter as composições analíticas anteriores (null = ainda não decidiu) */
+  const [manterAnteriores, setManterAnteriores] = useState<boolean | null>(null);
   const worker = useRef<Worker | null>(null);
 
   useEffect(() => () => worker.current?.terminate(), []);
@@ -145,7 +147,7 @@ export function Assistente() {
     if (!importacaoId) return;
     setErro(null);
     setFase("gravando");
-    const r = await acaoConfirmar(importacaoId, ciente).catch(() => ({ ok: false as const, erro: "O servidor não respondeu à gravação. Confira em Importações se a base foi gravada antes de tentar de novo." }));
+    const r = await acaoConfirmar(importacaoId, ciente, manterAnteriores === true).catch(() => ({ ok: false as const, erro: "O servidor não respondeu à gravação. Confira em Importações se a base foi gravada antes de tentar de novo." }));
     if (!r.ok) {
       setErro(r.erro);
       setFase("previa");
@@ -342,6 +344,33 @@ export function Assistente() {
               <p className="text-sm text-red-700">Há erros bloqueantes. Corrija os arquivos (ou aguarde atualização do importador) e tente novamente.</p>
             ) : (
               <>
+                {validacao.composicoesAnteriores && (() => {
+                  const o = validacao.composicoesAnteriores;
+                  return (
+                    <fieldset className="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                      <legend className="px-1 font-semibold">Composições analíticas ausentes nos arquivos</legend>
+                      <p>
+                        {fmtNum(o.semAnalitica)} composição(ões) desta importação vieram <strong>sem a composição analítica</strong> (componentes e coeficientes).
+                        A base publicada mais recente, de <strong>{o.competencia}</strong>{o.numero > 0 ? ` (revisão ${o.numero})` : ""}, tem a analítica de {fmtNum(o.mantidas)} delas.
+                      </p>
+                      <p className="mt-1">
+                        Se você aceitar, essas composições mantêm <strong>os mesmos componentes e coeficientes de {o.competencia}</strong>, com os
+                        <strong> preços desta importação</strong> (preço do serviço e dos insumos do mês). A troca fica registrada na auditoria.
+                        {o.componentesSemItem > 0 && <> Atenção: {fmtNum(o.componentesSemItem)} componente(s) usam insumos que não constam desta importação e ficarão sem preço.</>}
+                      </p>
+                      <div className="mt-2 space-y-1">
+                        <label className="flex items-start gap-2">
+                          <input type="radio" name="manter-anteriores" checked={manterAnteriores === true} onChange={() => setManterAnteriores(true)} className="mt-1" />
+                          <span><strong>Sim</strong>, manter as composições analíticas de {o.competencia} com os preços atuais.</span>
+                        </label>
+                        <label className="flex items-start gap-2">
+                          <input type="radio" name="manter-anteriores" checked={manterAnteriores === false} onChange={() => setManterAnteriores(false)} className="mt-1" />
+                          <span><strong>Não</strong>, gravar só os preços publicados (essas composições ficam sem analítica nesta competência).</span>
+                        </label>
+                      </div>
+                    </fieldset>
+                  );
+                })()}
                 {temAvisos && (
                   <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" checked={ciente} onChange={(e) => setCiente(e.target.checked)} />
@@ -353,7 +382,7 @@ export function Assistente() {
             )}
             <div className="flex gap-3">
               {!temErros && (
-                <Botao onClick={confirmar} desabilitado={fase === "gravando" || (temAvisos && !ciente)}>
+                <Botao onClick={confirmar} desabilitado={fase === "gravando" || (temAvisos && !ciente) || (!!validacao.composicoesAnteriores && manterAnteriores === null)}>
                   {fase === "gravando" ? "Gravando…" : "Confirmar importação"}
                 </Botao>
               )}
@@ -366,7 +395,7 @@ export function Assistente() {
       {fase === "concluido" && importacaoId && (
         <Cartao titulo="10. Importação gravada">
           <p className="text-sm text-slate-700">
-            Os dados foram gravados. A base ainda <strong>não está disponível para orçamentos</strong>: confira o relatório e,
+            Os dados foram gravados.{manterAnteriores && validacao?.composicoesAnteriores && <> As composições sem analítica mantiveram as composições analíticas de {validacao.composicoesAnteriores.competencia}, com os preços deste mês.</>} A base ainda <strong>não está disponível para orçamentos</strong>: confira o relatório e,
             na lista de bases, use <em>Validar</em> e depois <em>Publicar</em>.
           </p>
           <p className="mt-3 flex gap-4 text-sm">

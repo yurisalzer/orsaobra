@@ -7,7 +7,7 @@ import { executor } from "@/lib/banco/servidor";
 import { adaptadorPorId } from "@/lib/importacao/adaptadores";
 import { amostraStaging, detalheImportacao } from "@/lib/importacao/consultas";
 import {
-  cancelarImportacao, confirmarImportacao, descartarBase, ErroImportacao, gravarLote, iniciarImportacao, publicarBase,
+  cancelarImportacao, confirmarImportacao, opcaoComposicoesAnteriores, descartarBase, ErroImportacao, gravarLote, iniciarImportacao, publicarBase,
   validarBase, validarImportacao, type Lote,
 } from "@/lib/importacao/servico";
 import type { Identificacao } from "@/lib/importacao/tipos";
@@ -85,15 +85,15 @@ export async function acaoValidar(importacaoId: string) {
     uuid.parse(importacaoId);
     const ex = await executor();
     const resumo = await validarImportacao(ex, importacaoId);
-    const [detalhe, amostra] = await Promise.all([detalheImportacao(ex, importacaoId), amostraStaging(ex, importacaoId)]);
-    return { resumo, grupos: detalhe?.grupos ?? [], amostra };
+    const [detalhe, amostra, composicoesAnteriores] = await Promise.all([detalheImportacao(ex, importacaoId), amostraStaging(ex, importacaoId), opcaoComposicoesAnteriores(ex, importacaoId)]);
+    return { resumo, grupos: detalhe?.grupos ?? [], amostra, composicoesAnteriores };
   });
 }
 
-export async function acaoConfirmar(importacaoId: string, cienteAvisos: boolean) {
+export async function acaoConfirmar(importacaoId: string, cienteAvisos: boolean, manterComposicoesAnteriores = false) {
   return executar(async (usuarioId) => {
     uuid.parse(importacaoId);
-    await confirmarImportacao(await executor(), importacaoId, { usuarioId, cienteAvisos });
+    await confirmarImportacao(await executor(), importacaoId, { usuarioId, cienteAvisos, manterComposicoesAnteriores: manterComposicoesAnteriores === true });
     revalidatePath("/importacao");
     return true;
   });
