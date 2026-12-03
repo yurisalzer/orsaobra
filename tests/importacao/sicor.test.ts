@@ -20,7 +20,7 @@ async function lerTudo() {
 describe("adaptador SICOR-MG (amostra real 07/2026, Região Leste)", () => {
   it("identifica região, mês e regimes; exige UF MG e o par serviços + composições", async () => {
     const r = await adaptadorSicorXlsx.identificar(sicor(), { uf: "MG" });
-    expect(r).toMatchObject({ ok: true, identificacao: { fonte: "SICOR", uf: "MG", competencia: "2026-07", layout: expect.stringMatching(/Região Leste/) } });
+    expect(r).toMatchObject({ ok: true, identificacao: { fonte: "SICOR", uf: "MG", competencia: "2026-07", layout: expect.stringMatching(/Região Leste e Zona da Mata/) } });
     if (!r?.ok) return;
     expect(r.identificacao.regimes.map((x) => x.codigo)).toEqual(["SEM_DESONERACAO", "COM_DESONERACAO"]);
     expect(r.identificacao.arquivos).toHaveLength(4);
@@ -40,7 +40,7 @@ describe("adaptador SICOR-MG (amostra real 07/2026, Região Leste)", () => {
     const preco = (codigo: string) => c.precos.filter((p) => p.codigo === codigo).map((p) => `${p.regime}=${p.valor}`);
     expect(preco("RO-00206")).toEqual(["SEM_DESONERACAO=419.47", expect.stringMatching(/^COM_DESONERACAO=\d/)]);
     expect(preco("ED-13279")[0]).toBe("SEM_DESONERACAO=39");
-    expect(c.itens.find((i) => i.codigo === "RO-00206")).toMatchObject({ tipo: "COMPOSICAO", unidade: "m3", atributos: { caderno: "Rodoviárias", "região": "Leste" } });
+    expect(c.itens.find((i) => i.codigo === "RO-00206")).toMatchObject({ tipo: "COMPOSICAO", unidade: "m3", atributos: { caderno: "Rodoviárias", "região": "Leste e Zona da Mata" } });
     const an = c.precos.find((p) => p.codigo === "RO-00206" && p.regime === "SEM_DESONERACAO")!.atributos!.analitica_sicro as AnaliticaSicro;
     expect(an.producao).toEqual({ quantidade: "2.27656", unidade: "m3" });
     expect(an.fic).toBe("0.09964");

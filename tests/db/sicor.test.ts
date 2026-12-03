@@ -51,7 +51,7 @@ describe("SICOR-MG no banco", () => {
     };
     const sem = await custo("SEM_DESONERACAO");
     expect(sem.item).toMatchObject({ fonte: "SICOR", codigo: "RO-00206", custoUnitario: "419.4700" });
-    expect(sem.item.referenciaPreco).toMatch(/^SICOR MG 07\/2026 — Sem desoneração/);
+    expect(sem.item.referenciaPreco).toMatch(/^SICOR MG 07\/2026 — Sem desoneração — Região Leste e Zona da Mata/);
     const campos = Object.fromEntries(sem.cpu.secoes[0].campos!.map((c) => [c.rotulo, c.valor]));
     expect(campos["Composição"]).toMatch(/DER-MG \(SICOR-MG\)/);
     const linhas = sem.cpu.secoes[0].tabela!.linhas.map((l) => l.celulas.map((c) => celula(c).valor));

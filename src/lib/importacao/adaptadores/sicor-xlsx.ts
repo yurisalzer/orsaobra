@@ -41,6 +41,11 @@ const norm = (s: string | null) => (s ?? "").normalize("NFC").replace(/\s+/g, " 
 const limpo = (s: string | null) => { const t = (s ?? "").replace(/\s+/g, " ").trim(); return t || null; };
 const nomeArq = (a: ArquivoEntrada) => a.nome.split(/[\\/]/).pop()!.normalize("NFC");
 /** "LESTE" → "Leste"; "JEQUITINHONHA_E_MUCURI" → "Jequitinhonha e Mucuri" */
+/**
+ * Nome adotado para a região (o arquivo e a planilha dizem só "Leste"; a
+ * região Leste do DER-MG abrange a Zona da Mata).
+ */
+const NOME_ADOTADO: Record<string, string> = { LESTE: "Leste e Zona da Mata" };
 const nomeRegiao = (r: string) => r.toLowerCase().split("_").map((p, i) => (i > 0 && ["e", "de", "do", "da"].includes(p) ? p : p.charAt(0).toUpperCase() + p.slice(1))).join(" ");
 
 type Reg = "SEM" | "COM";
@@ -220,13 +225,15 @@ export const adaptadorSicorXlsx: Adaptador = {
     if (comps.size > 1) return { ok: false, motivo: `Arquivos de meses diferentes (${[...comps].join(", ")}).` };
     const faltando = regimes.flatMap((r) => (["SERVICOS", "COMPOSICAO"] as Tipo[]).filter((t) => !achados.has(`${r}${t}`)).map((t) => `${t === "SERVICOS" ? "serviços" : "composições"} ${NOME_REGIME[r].toLowerCase()}`));
     if (faltando.length) return { ok: false, motivo: `Pacote SICOR incompleto: falta a planilha de ${faltando.join("; ")}.` };
-    const regiao = nomeRegiao([...regioes][0]);
+    const token = [...regioes][0];
+    const regiaoArquivo = nomeRegiao(token);
+    const regiao = NOME_ADOTADO[token] ?? regiaoArquivo;
     const competencia = [...comps][0];
     for (const a of achados.values()) {
       const c = await cabecalho(await PastaXlsx.abrir(await a.bytes()));
       if (!c) return { ok: false, motivo: `${nomeArq(a)}: cabeçalho "Região … - S/ Desoneração" e mês/ano não encontrado (layout desconhecido).` };
       const m = RE_ARQUIVO.exec(nomeArq(a))!;
-      if (norm(c.regiao) !== norm(regiao) || c.regime !== m[4].toUpperCase() || c.competencia !== competencia) {
+      if (norm(c.regiao) !== norm(regiaoArquivo) || c.regime !== m[4].toUpperCase() || c.competencia !== competencia) {
         return { ok: false, motivo: `${nomeArq(a)}: o conteúdo indica Região ${c.regiao}, ${NOME_REGIME[c.regime].toLowerCase()}, ${c.competencia} — diferente do nome do arquivo.` };
       }
     }
@@ -239,7 +246,8 @@ export const adaptadorSicorXlsx: Adaptador = {
         uf,
         competencia,
         layout: `SICOR-MG — Região ${regiao}: tabela de serviços e relatório de composições (XLSX)`,
-        regimes: regimes.map((r) => ({ codigo: REGIME[r], nome: NOME_REGIME[r] })),
+        // a região vai no nome do regime: aparece na escolha da base e na referência de preço dos itens
+        regimes: regimes.map((r) => ({ codigo: REGIME[r], nome: `${NOME_REGIME[r]} — Região ${regiao}` })),
         arquivos: regimes.flatMap((r) => (["SERVICOS", "COMPOSICAO"] as Tipo[]).map((t) => ({
           nome: nomeArq(achados.get(`${r}${t}`)!), papel: `${t === "SERVICOS" ? "Tabela de serviços" : "Relatório de composições"} — ${NOME_REGIME[r].toLowerCase()} — Região ${regiao}`,
         }))),
