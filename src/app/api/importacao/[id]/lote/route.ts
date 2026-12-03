@@ -5,7 +5,7 @@ import { ErroImportacao, gravarLoteTexto, LIMITE_TEXTO_LOTE } from "@/lib/import
 
 export const dynamic = "force-dynamic";
 
-const resposta = (status: number, corpo: { ok: boolean; erro?: string; codigo?: string }) =>
+const resposta = (status: number, corpo: { ok: boolean; erro?: string; codigo?: string; gravados?: number }) =>
   new Response(JSON.stringify(corpo), { status, headers: { "Content-Type": "application/json" } });
 
 /**
@@ -23,12 +23,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const texto = await req.text();
   if (texto.length > LIMITE_TEXTO_LOTE) return resposta(413, { ok: false, erro: "Lote grande demais.", codigo: "LOTE" });
   try {
-    await gravarLoteTexto(await executor(), id, texto);
-    return resposta(200, { ok: true });
+    const r = await gravarLoteTexto(await executor(), id, texto);
+    // resumo nos registros do servidor (diagnóstico): tamanho do lote e registros gravados
+    console.log(`lote importação ${id}: ${texto.length} bytes, ${r.gravados}/${r.esperados} registros`);
+    return resposta(200, { ok: true, gravados: r.gravados });
   } catch (e) {
     if (e instanceof ErroImportacao) return resposta(422, { ok: false, erro: e.message, codigo: e.codigo });
     const msg = (e as Error).message ?? "";
-    if (/não está recebendo dados|Lote inválido/.test(msg)) return resposta(422, { ok: false, erro: msg.replace(/^.*?ERROR:\s*/, "") });
+    console.error(`lote importação ${id}: ${texto.length} bytes, início ${JSON.stringify(texto.slice(0, 60))}: ${msg}`);
+    if (/não está recebendo dados|Lote inválido|Lote gravado pela metade|Lote grande demais/.test(msg)) return resposta(422, { ok: false, erro: msg.replace(/^.*?ERROR:\s*/, "") });
     console.error(e);
     return resposta(500, { ok: false, erro: "Falha ao gravar o lote." });
   }

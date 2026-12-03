@@ -224,43 +224,50 @@ export const LIMITE_TEXTO_LOTE = 3_000_000;
  * Cloudflare gasta quase nada de processamento por lote (o limite do plano
  * gratuito é de poucos milissegundos por requisição).
  */
-export async function gravarLoteTexto(ex: Executor, importacaoId: string, texto: string): Promise<void> {
+export async function gravarLoteTexto(ex: Executor, importacaoId: string, texto: string): Promise<{ esperados: number; gravados: number }> {
   if (texto.length > LIMITE_TEXTO_LOTE) throw new ErroImportacao("Lote grande demais.", "LOTE");
-  await ex.transacao([
-    { sql: `SELECT imp_exigir(EXISTS (SELECT 1 FROM importacao WHERE id = $1 AND status = 'RECEBIDA'), 'Importação não está recebendo dados.')`, params: [importacaoId] },
-    {
-      sql: `WITH d AS (SELECT $2::jsonb AS j),
-            chk AS (SELECT imp_exigir(jsonb_typeof(j) = 'object'
-                      AND coalesce(jsonb_array_length(j->'itens'), 0) + coalesce(jsonb_array_length(j->'precos'), 0)
-                        + coalesce(jsonb_array_length(j->'componentes'), 0) + coalesce(jsonb_array_length(j->'ocorrencias'), 0) <= 5000,
-                      'Lote inválido ou grande demais.') AS ok FROM d),
-            i AS (
-              INSERT INTO staging.stg_item (importacao_id, linha, arquivo, planilha, tipo, codigo, descricao, unidade, grupo, atributos, prioridade)
-              SELECT $1, x.linha, x.arquivo, x.planilha, x.tipo, x.codigo, x.descricao, x.unidade, x.grupo, x.atributos, x.prioridade
-                FROM d, chk, jsonb_to_recordset(coalesce(d.j->'itens', '[]')) AS x(linha int, arquivo text, planilha text, tipo text, codigo text, descricao text, unidade text, grupo text, atributos jsonb, prioridade int)
-              RETURNING 1),
-            p AS (
-              INSERT INTO staging.stg_preco (importacao_id, linha, arquivo, planilha, tipo, codigo, regime_codigo, valor_texto, valor, origem_preco, atributos)
-              SELECT $1, x.linha, x.arquivo, x.planilha, x.tipo, x.codigo, x.regime, x."valorTexto", x.valor::numeric, x."origemPreco", x.atributos
-                FROM d, chk, jsonb_to_recordset(coalesce(d.j->'precos', '[]')) AS x(linha int, arquivo text, planilha text, tipo text, codigo text, regime text, "valorTexto" text, valor text, "origemPreco" text, atributos jsonb)
-              RETURNING 1),
-            c AS (
-              INSERT INTO staging.stg_componente (importacao_id, linha, arquivo, planilha, composicao_codigo, regime_codigo, ordem, componente_tipo, componente_codigo,
-                                                  coeficiente_texto, coeficiente, percentual_texto, percentual, situacao)
-              SELECT $1, x.linha, x.arquivo, x.planilha, x.composicao, x.regime, x.ordem, x."componenteTipo", x."componenteCodigo",
-                     x."coeficienteTexto", x.coeficiente::numeric, x."percentualTexto", x.percentual::numeric, x.situacao
-                FROM d, chk, jsonb_to_recordset(coalesce(d.j->'componentes', '[]')) AS x(linha int, arquivo text, planilha text, composicao text, regime text, ordem int, "componenteTipo" text, "componenteCodigo" text,
-                                                       "coeficienteTexto" text, coeficiente text, "percentualTexto" text, percentual text, situacao text)
-              RETURNING 1),
-            o AS (
-              INSERT INTO verificacao_importacao (importacao_id, regra, severidade, mensagem, arquivo, planilha, linha, campo, valor)
-              SELECT $1, x.regra, x.severidade::"Severidade", left(x.mensagem, 2000), x.arquivo, x.planilha, x.linha, x.campo, left(x.valor, 500)
-                FROM d, chk, jsonb_to_recordset(coalesce(d.j->'ocorrencias', '[]')) AS x(regra text, severidade text, mensagem text, arquivo text, planilha text, linha int, campo text, valor text)
-              RETURNING 1)
-            SELECT (SELECT count(*) FROM i) + (SELECT count(*) FROM p) + (SELECT count(*) FROM c) + (SELECT count(*) FROM o) AS total`,
-      params: [importacaoId, texto],
-    },
-  ]);
+  const [r] = await ex.consulta<{ esperados: number; gravados: number }>(
+    `WITH d AS MATERIALIZED (
+       SELECT j,
+              imp_exigir(EXISTS (SELECT 1 FROM importacao WHERE id = $1 AND status = 'RECEBIDA'), 'Importação não está recebendo dados.') AS ok1,
+              imp_exigir(jsonb_typeof(j) = 'object', 'Lote inválido: esperado um objeto JSON.') AS ok2
+         FROM (SELECT $2::jsonb AS j) x),
+     n AS MATERIALIZED (
+       SELECT coalesce(jsonb_array_length(j->'itens'), 0) AS ni, coalesce(jsonb_array_length(j->'precos'), 0) AS np,
+              coalesce(jsonb_array_length(j->'componentes'), 0) AS nc, coalesce(jsonb_array_length(j->'ocorrencias'), 0) AS no
+         FROM d),
+     i AS (
+       INSERT INTO staging.stg_item (importacao_id, linha, arquivo, planilha, tipo, codigo, descricao, unidade, grupo, atributos, prioridade)
+       SELECT $1, x.linha, x.arquivo, x.planilha, x.tipo, x.codigo, x.descricao, x.unidade, x.grupo, x.atributos, x.prioridade
+         FROM d, jsonb_to_recordset(coalesce(d.j->'itens', '[]')) AS x(linha int, arquivo text, planilha text, tipo text, codigo text, descricao text, unidade text, grupo text, atributos jsonb, prioridade int)
+       RETURNING 1),
+     p AS (
+       INSERT INTO staging.stg_preco (importacao_id, linha, arquivo, planilha, tipo, codigo, regime_codigo, valor_texto, valor, origem_preco, atributos)
+       SELECT $1, x.linha, x.arquivo, x.planilha, x.tipo, x.codigo, x.regime, x."valorTexto", x.valor::numeric, x."origemPreco", x.atributos
+         FROM d, jsonb_to_recordset(coalesce(d.j->'precos', '[]')) AS x(linha int, arquivo text, planilha text, tipo text, codigo text, regime text, "valorTexto" text, valor text, "origemPreco" text, atributos jsonb)
+       RETURNING 1),
+     c AS (
+       INSERT INTO staging.stg_componente (importacao_id, linha, arquivo, planilha, composicao_codigo, regime_codigo, ordem, componente_tipo, componente_codigo,
+                                           coeficiente_texto, coeficiente, percentual_texto, percentual, situacao)
+       SELECT $1, x.linha, x.arquivo, x.planilha, x.composicao, x.regime, x.ordem, x."componenteTipo", x."componenteCodigo",
+              x."coeficienteTexto", x.coeficiente::numeric, x."percentualTexto", x.percentual::numeric, x.situacao
+         FROM d, jsonb_to_recordset(coalesce(d.j->'componentes', '[]')) AS x(linha int, arquivo text, planilha text, composicao text, regime text, ordem int, "componenteTipo" text, "componenteCodigo" text,
+                                                "coeficienteTexto" text, coeficiente text, "percentualTexto" text, percentual text, situacao text)
+       RETURNING 1),
+     o AS (
+       INSERT INTO verificacao_importacao (importacao_id, regra, severidade, mensagem, arquivo, planilha, linha, campo, valor)
+       SELECT $1, x.regra, x.severidade::"Severidade", left(x.mensagem, 2000), x.arquivo, x.planilha, x.linha, x.campo, left(x.valor, 500)
+         FROM d, jsonb_to_recordset(coalesce(d.j->'ocorrencias', '[]')) AS x(regra text, severidade text, mensagem text, arquivo text, planilha text, linha int, campo text, valor text)
+       RETURNING 1),
+     t AS (SELECT (n.ni + n.np + n.nc + n.no)::int AS esperados,
+                  ((SELECT count(*) FROM i) + (SELECT count(*) FROM p) + (SELECT count(*) FROM c) + (SELECT count(*) FROM o))::int AS gravados
+             FROM n, d)
+     SELECT esperados, gravados, imp_exigir(esperados <= 5000, 'Lote grande demais.') AS ok3,
+            imp_exigir(gravados = esperados, format('Lote gravado pela metade (%s de %s registros).', gravados, esperados)) AS ok4
+       FROM t`,
+    [importacaoId, texto],
+  );
+  return { esperados: r.esperados, gravados: r.gravados };
 }
 
 // ---------------------------------------------------------------------------
@@ -310,8 +317,10 @@ export async function validarImportacao(ex: Executor, importacaoId: string): Pro
     { sql: `DELETE FROM verificacao_importacao WHERE importacao_id = $1 AND regra = ANY($2)`, params: [importacaoId, REGRAS_VALIDACAO] },
     {
       sql: `INSERT INTO verificacao_importacao (importacao_id, regra, severidade, mensagem)
-            SELECT $1, 'STAGING_VAZIO', 'ERRO', 'Nenhum dado foi lido dos arquivos.'
-             WHERE NOT EXISTS (SELECT 1 FROM staging.stg_item WHERE importacao_id = $1)`,
+            SELECT $1, 'STAGING_VAZIO', 'ERRO', CASE WHEN NOT EXISTS (SELECT 1 FROM staging.stg_item WHERE importacao_id = $1)
+                                                    THEN 'Nenhum dado foi lido dos arquivos.' ELSE 'Nenhum preço foi recebido dos arquivos.' END
+             WHERE NOT EXISTS (SELECT 1 FROM staging.stg_item WHERE importacao_id = $1)
+                OR NOT EXISTS (SELECT 1 FROM staging.stg_preco WHERE importacao_id = $1)`,
       params: [importacaoId],
     },
     regra("ITEM_DUPLICADO", "ERRO",

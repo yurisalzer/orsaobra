@@ -1,4 +1,3 @@
-import ExcelJS from "exceljs";
 import { z } from "zod";
 import { temPermissao, usuarioAtual } from "@/lib/auth/sessao";
 import { executor } from "@/lib/banco/servidor";
@@ -19,6 +18,11 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const ident = d.resumo.identificacao as Identificacao;
   const lista = await verificacoes(ex, id, 100_000);
 
+  // o exceljs chama process.umask ao carregar, que não existe no Worker da Cloudflare
+  const proc = process as unknown as { umask?: () => number };
+  if (typeof proc.umask !== "function") proc.umask = () => 0o022;
+  try { proc.umask(); } catch { proc.umask = () => 0o022; }
+  const { default: ExcelJS } = await import("exceljs");
   const wb = new ExcelJS.Workbook();
   wb.creator = "Orçamento de Obras";
   const r = wb.addWorksheet("Resumo");
