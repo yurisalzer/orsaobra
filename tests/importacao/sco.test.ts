@@ -31,8 +31,21 @@ describe("adaptador SCO-Rio (amostra real 09/2026, pacotes O e D)", () => {
     const zip = (p: "O" | "D") => arquivoDeBytes(`ARQUIVOS-COM-CATALOGO-DAS-COMPOSICOES-${p}-EXCEL.zip`, zipSync(Object.fromEntries(SCO_XLSX([p]).map((f) => [path.basename(f), new Uint8Array(fs.readFileSync(f))]))));
     const id = await identificar([zip("O"), zip("D")], { uf: "RJ" });
     expect(id.identificacao.fonte).toBe("SCO");
-    const inc = await adaptadorScoXlsx.identificar(sco().filter((a) => !a.nome.includes("FGV07")), { uf: "RJ" });
-    expect(inc).toMatchObject({ ok: false, motivo: expect.stringMatching(/incompleto.*FGV07/) });
+    const inc = await adaptadorScoXlsx.identificar(sco().filter((a) => !a.nome.includes("FGV06")), { uf: "RJ" });
+    expect(inc).toMatchObject({ ok: false, motivo: expect.stringMatching(/incompleto.*FGV06/) });
+  });
+
+  it("sem o FGV07 (como em 10/2026): importa serviços e elementares com preço, sem composições, com aviso", async () => {
+    const semFgv07 = () => sco().filter((a) => !a.nome.includes("FGV07"));
+    const r = await adaptadorScoXlsx.identificar(semFgv07(), { uf: "RJ" });
+    expect(r).toMatchObject({ ok: true, identificacao: { observacoes: expect.arrayContaining([expect.stringMatching(/Sem o Catálogo das composições \(FGV07\) no pacote onerado/)]) } });
+    if (!r?.ok) return;
+    expect(r.identificacao.arquivos).toHaveLength(4);
+    const c = coletor();
+    await adaptadorScoXlsx.ler(semFgv07(), r.identificacao, c.emissor);
+    expect(c.componentes).toHaveLength(0);
+    expect(c.precos.find((p) => p.codigo === "AD 05.05.0050 (/)")).toMatchObject({ valor: "323.38" });
+    expect(c.ocorrencias.filter((o) => o.regra === "COMPOSICOES_AUSENTES")).toHaveLength(2);
   });
 
   it("serviços com o código publicado (letra de revisão) e preço por regime; D com códigos próprios", async () => {

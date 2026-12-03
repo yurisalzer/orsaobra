@@ -8,6 +8,9 @@
  *  - CATÁLOGO DAS COMPOSIÇÕES - O|D (FGV07)        → componentes e quantidades
  *  - REL DE ITENS ELEMENTARES POR DESCRIÇÃO - O|D (FGV04) → insumos ("elementares") e preços
  * (FGV02 "Tabelas" e FGV08 "Ocorrências" não são necessários.)
+ * O FGV07 é opcional: em 10/2026 a Prefeitura publicou os pacotes sem ele.
+ * Sem o FGV07 entram os serviços e os elementares com os preços publicados,
+ * mas não as composições analíticas (nada é inventado; um aviso registra a falta).
  *
  * Regras:
  *  - O = regime "sem desoneração" (onerado); D = "com desoneração". O pacote D
@@ -79,7 +82,8 @@ export const adaptadorScoXlsx: Adaptador = {
     const { achados, pacotes } = classificar(arquivos);
     if (!pacotes.length) return null;
     if (uf !== "RJ") return { ok: false, motivo: "O SCO é da Prefeitura do Rio de Janeiro: importe com a UF RJ." };
-    const faltando = pacotes.flatMap((p) => (["6", "7", "4"] as Rel[]).filter((r) => !achados.has(`${p}${r}`)).map((r) => `${PAPEL[r]} — ${p}`));
+    const faltando = pacotes.flatMap((p) => (["6", "4"] as Rel[]).filter((r) => !achados.has(`${p}${r}`)).map((r) => `${PAPEL[r]} — ${p}`));
+    const sem7 = pacotes.filter((p) => !achados.has(`${p}7`));
     if (faltando.length) return { ok: false, motivo: `Pacote SCO incompleto: faltam ${faltando.join("; ")}.` };
     const comps = new Set<string | null>();
     for (const a of achados.values()) {
@@ -99,9 +103,10 @@ export const adaptadorScoXlsx: Adaptador = {
         competencia,
         layout: "SCO-Rio — catálogos XLSX (FGV06 serviços, FGV07 composições, FGV04 elementares)",
         regimes: pacotes.map((p) => ({ codigo: REGIME[p], nome: NOME_REGIME[p] })),
-        arquivos: pacotes.flatMap((p) => (["6", "7", "4"] as Rel[]).map((r) => ({ nome: nomeArq(achados.get(`${p}${r}`)!), papel: `${PAPEL[r]} — ${NOME_REGIME[p]}` }))),
+        arquivos: pacotes.flatMap((p) => (["6", "7", "4"] as Rel[]).filter((r) => achados.has(`${p}${r}`)).map((r) => ({ nome: nomeArq(achados.get(`${p}${r}`)!), papel: `${PAPEL[r]} — ${NOME_REGIME[p]}` }))),
         dataEmissao: null,
         observacoes: [
+          ...sem7.map((p) => `Sem o Catálogo das composições (FGV07) no pacote ${p === "O" ? "onerado (O)" : "desonerado (D)"}: entram os serviços e os elementares com os preços publicados, mas não as composições analíticas (componentes e coeficientes). Se o FGV07 for publicado depois, importe-o como retificação.`),
           ...(pacotes.length === 1 ? [`Somente o pacote ${pacotes[0] === "O" ? "onerado (O)" : "desonerado (D)"} foi enviado; envie o outro para ter os dois regimes.`] : []),
           "O pacote desonerado (D) usa códigos próprios para os serviços e a mão de obra (ex.: AD 04.05.0706 ≙ AD 05.05.0706).",
           "Preço do serviço = valor publicado no catálogo de itens de serviço (FGV06); a composição (FGV07) é guardada como publicada.",
@@ -195,7 +200,14 @@ export const adaptadorScoXlsx: Adaptador = {
       }
 
       // ---------- Composições (FGV07) ----------
-      const a7 = achados.get(`${p}7`)!;
+      const a7 = achados.get(`${p}7`);
+      if (!a7) {
+        await emitir.ocorrencia({
+          arquivo: nomeArq(achados.get(`${p}6`)!), planilha: null, linha: null, regra: "COMPOSICOES_AUSENTES", severidade: "AVISO",
+          mensagem: `Pacote ${p} sem o Catálogo das composições (FGV07): ${servicos.size} serviço(s) importado(s) só com o preço publicado, sem composição analítica.`,
+        });
+        continue;
+      }
       const n7 = nomeArq(a7);
       const pasta7 = await PastaXlsx.abrir(await a7.bytes());
       let atual: string | null = null;
