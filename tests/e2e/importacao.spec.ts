@@ -25,7 +25,7 @@ async function entrar(page: Page) {
   await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
 }
 
-const ROTULO = { SINAPI: "SINAPI (Caixa)", EMOP: "EMOP-RJ", SICRO: "SICRO (DNIT)", SCO: "SCO-Rio (Prefeitura/FGV)", SICOR: "SICOR-MG (DER-MG)" };
+const ROTULO = { SINAPI: "SINAPI (Caixa)", EMOP: "EMOP-RJ", SICRO: "SICRO (DNIT)", SCO: "SCO-Rio (Prefeitura/FGV)", SICOR: "SICOR-MG (DER-MG)", URBEL: "URBEL/SUDECAP (Belo Horizonte)" };
 
 type Arquivo = string | { name: string; mimeType: string; buffer: Buffer };
 
@@ -205,4 +205,37 @@ test("importa SICOR-MG (região Leste, dois regimes), valida e publica; composi�
   await expect(page.getByRole("cell", { name: "EQRO-1511" })).toBeVisible();
   await expect(page.getByText("R$ 419,47").first()).toBeVisible();
   await page.screenshot({ path: "test-results/sicor-composicao.png", fullPage: true });
+});
+
+test("importa URBEL/SUDECAP (planilhas XLS), valida e publica; CPU do PTTS na consulta", async ({ page }) => {
+  page.on("dialog", (d) => d.accept());
+  await entrar(page);
+  const dir = path.join(FIX, "urbel");
+  const arquivos = fs.readdirSync(dir).map((n) => ({ name: n, mimeType: "application/vnd.ms-excel", buffer: fs.readFileSync(path.join(dir, n)) }));
+  await page.goto("/importacao/nova");
+  await page.getByLabel(ROTULO.URBEL).check();
+  await expect(page.getByText(/UF: MG/)).toBeVisible();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByLabel("Arquivos oficiais").setInputFiles(arquivos);
+  await page.getByRole("button", { name: "Analisar arquivos" }).click();
+  await page.getByLabel("Confirmo que a competência é 07/2026").check({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Iniciar importação" }).click();
+  await expect(page.getByRole("heading", { name: "7. Resultado da validação" })).toBeVisible({ timeout: 120_000 });
+  await page.getByLabel(/Li e estou ciente/).check();
+  await page.getByRole("button", { name: "Confirmar importação" }).click();
+  await expect(page.getByRole("heading", { name: "10. Importação gravada" })).toBeVisible({ timeout: 120_000 });
+  await page.goto("/importacao");
+  const linha = page.getByRole("row", { name: /URBEL\s+MG\s+07\/2026/ });
+  await linha.getByRole("button", { name: "Validar" }).click();
+  await expect(linha.getByText("Validada — aguardando publicação")).toBeVisible();
+  await linha.getByRole("button", { name: "Publicar" }).click();
+  await expect(linha.getByText("Publicada", { exact: true })).toBeVisible();
+
+  await page.goto("/consulta");
+  await page.getByLabel("Buscar").fill("71.01.02");
+  await page.getByRole("button", { name: "Buscar" }).click();
+  await page.getByRole("link", { name: "71.01.02" }).click();
+  await expect(page.getByText(/Composição analítica publicada pela fonte — URBEL MG 07\/2026/)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "31.40.32" })).toBeVisible();
+  await page.screenshot({ path: "test-results/urbel-composicao.png", fullPage: true });
 });

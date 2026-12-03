@@ -12,7 +12,7 @@ interface Progresso { itens: number; precos: number; componentes: number; ocorre
 type Validacao = Extract<Awaited<ReturnType<typeof acaoValidar>>, { ok: true }>["dados"];
 
 /** UF de cada fonte: SICOR é de Minas Gerais; as demais, do Rio de Janeiro. */
-const UF_DA_FONTE = { SINAPI: "RJ", EMOP: "RJ", SICRO: "RJ", SCO: "RJ", SICOR: "MG" } as const;
+const UF_DA_FONTE = { SINAPI: "RJ", EMOP: "RJ", SICRO: "RJ", SCO: "RJ", SICOR: "MG", URBEL: "MG" } as const;
 
 const PASSOS = [
   "Fonte", "Arquivos", "Layout", "Competência", "Regimes", "Envio", "Validação", "Pré-visualização", "Confirmação e gravação", "Relatório",
@@ -27,7 +27,7 @@ const LIMITE_ARQUIVO = 200 * 1024 * 1024;
 
 export function Assistente() {
   const [fase, setFase] = useState<Fase>("fonte");
-  const [fonte, setFonte] = useState<"SINAPI" | "EMOP" | "SICRO" | "SCO" | "SICOR">("SINAPI");
+  const [fonte, setFonte] = useState<"SINAPI" | "EMOP" | "SICRO" | "SCO" | "SICOR" | "URBEL">("SINAPI");
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [ident, setIdent] = useState<Identificacao | null>(null);
   const [originais, setOriginais] = useState<Original[]>([]);
@@ -188,14 +188,14 @@ export function Assistente() {
       {fase === "fonte" && (
         <Cartao titulo="1. Fonte de referência">
           <div className="flex flex-wrap gap-4">
-            {(["SINAPI", "EMOP", "SICRO", "SCO", "SICOR"] as const).map((f) => (
+            {(["SINAPI", "EMOP", "SICRO", "SCO", "SICOR", "URBEL"] as const).map((f) => (
               <label key={f} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-3 ${fonte === f ? "border-marca-600 bg-marca-50" : "border-slate-200"}`}>
                 <input type="radio" name="fonte" checked={fonte === f} onChange={() => setFonte(f)} />
-                <span>{f === "SINAPI" ? "SINAPI (Caixa)" : f === "EMOP" ? "EMOP-RJ" : f === "SICRO" ? "SICRO (DNIT)" : f === "SCO" ? "SCO-Rio (Prefeitura/FGV)" : "SICOR-MG (DER-MG)"}</span>
+                <span>{f === "SINAPI" ? "SINAPI (Caixa)" : f === "EMOP" ? "EMOP-RJ" : f === "SICRO" ? "SICRO (DNIT)" : f === "SCO" ? "SCO-Rio (Prefeitura/FGV)" : f === "SICOR" ? "SICOR-MG (DER-MG)" : "URBEL/SUDECAP (Belo Horizonte)"}</span>
               </label>
             ))}
           </div>
-          <p className="mt-3 text-sm text-slate-500">UF: <strong>{UF_DA_FONTE[fonte]}</strong>{fonte === "SICOR" ? " (Minas Gerais; uma região do SICOR por importação)" : " (Rio de Janeiro)"}.</p>
+          <p className="mt-3 text-sm text-slate-500">UF: <strong>{UF_DA_FONTE[fonte]}</strong>{fonte === "SICOR" ? " (Minas Gerais; uma região do SICOR por importação)" : fonte === "URBEL" ? " (Belo Horizonte)" : " (Rio de Janeiro)"}.</p>
           <Botao onClick={() => setFase("arquivos")}>Continuar</Botao>
         </Cartao>
       )}
@@ -207,6 +207,8 @@ export function Assistente() {
               ? "Envie o ZIP oficial \"SINAPI-AAAA-MM-formato-xlsx.zip\" (ou a planilha SINAPI_Referência_AAAA_MM.xlsx)."
               : fonte === "EMOP"
                 ? "Envie o RAR mensal da EMOP (ex.: 092026.rar) ou os arquivos DBF (EMOP, DIPR, COMP, MAT, ELEM, REUT)."
+                : fonte === "URBEL"
+                  ? "Envie o RAR da URBEL/SUDECAP (ex.: \"URBEL-SUDECAP_07-2026.rar\") ou as planilhas XLS: tabelas de serviços e de insumos (onerada e desonerada), tabela do PTTS e CPUs do PTTS. As planilhas são reconhecidas pelo conteúdo."
                 : fonte === "SICOR"
                   ? "Envie o RAR do SICOR-MG (ex.: \"SICOR-MG 07-26.rar\") ou as planilhas da região: AAAAMM_REGIÃO_SEM_DESONERACAO_XLS_SERVICOS.xlsx e ..._XLS_COMPOSICAO.xlsx (e as COM_DESONERACAO, para os dois regimes). Os relatórios de insumos e os PDFs não são usados."
                 : fonte === "SCO"
@@ -215,7 +217,7 @@ export function Assistente() {
             {" "}Os arquivos são lidos no seu computador; só os dados extraídos são enviados ao servidor.
           </p>
           <input
-            type="file" multiple accept=".zip,.rar,.dbf,.xlsx" disabled={fase === "analisando"}
+            type="file" multiple accept=".zip,.rar,.dbf,.xlsx,.xls" disabled={fase === "analisando"}
             onChange={(e) => setArquivos(Array.from(e.target.files ?? []))}
             className="mt-3 block w-full text-sm file:mr-4 file:rounded-md file:border-0 file:bg-marca-600 file:px-4 file:py-2 file:text-white"
             aria-label="Arquivos oficiais"

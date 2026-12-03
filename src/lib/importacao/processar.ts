@@ -9,7 +9,7 @@ import type { Lote } from "./servico";
 import type { Adaptador, Emissor, FonteOficial, Identificacao } from "./tipos";
 
 /** Só estes arquivos de dentro dos pacotes interessam aos adaptadores. */
-const RELEVANTE = /\.(dbf|xlsx)$/i;
+const RELEVANTE = /\.(dbf|xlsx|xls)$/i;
 
 export interface Identificado {
   adaptador: Adaptador;
@@ -35,7 +35,7 @@ export async function identificar(originais: ArquivoEntrada[], opcoes: { uf: str
     recusas.length
       ? `Arquivos reconhecidos, mas com problema de layout:\n${recusas.join("\n")}`
       : `Layout não reconhecido. Arquivos encontrados: ${entradas.map((e) => e.nome).join(", ") || "nenhum"}. ` +
-        "Envie o ZIP oficial do SINAPI (formato XLSX), o RAR/DBFs oficiais da EMOP os relatórios XLSX do SICRO, os ZIPs/XLSX do SCO-Rio ou o RAR/XLSX do SICOR-MG. Se o layout oficial mudou, é necessário um novo adaptador.",
+        "Envie o ZIP oficial do SINAPI (formato XLSX), o RAR/DBFs oficiais da EMOP os relatórios XLSX do SICRO, os ZIPs/XLSX do SCO-Rio o RAR/XLSX do SICOR-MG ou o RAR/XLS da URBEL/SUDECAP. Se o layout oficial mudou, é necessário um novo adaptador.",
   );
 }
 
