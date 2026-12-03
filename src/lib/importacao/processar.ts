@@ -58,7 +58,8 @@ export async function lerEmLotes(
   // registros com atributos grandes (ex.: composição analítica do SICRO) contam pelo tamanho:
   // cada lote deve caber no limite de envio ao servidor
   let bytes = 0;
-  const LIMITE_BYTES = 1_500_000;
+  // pequeno: cada envio deve caber no limite de processamento por requisição da Cloudflare
+  const LIMITE_BYTES = 150_000;
   const pesar = (a: unknown) => { if (a) bytes += JSON.stringify(a).length; };
   const tamanho = () => lote.itens.length + lote.precos.length + lote.componentes.length + lote.ocorrencias.length + Math.floor((bytes / LIMITE_BYTES) * limite);
   const descarregar = async () => {
