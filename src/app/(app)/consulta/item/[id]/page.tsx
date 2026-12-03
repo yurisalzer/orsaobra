@@ -70,6 +70,7 @@ export default async function DetalheItem({ params, searchParams }: { params: Pr
   if (analiticaSicro) tituloAnalitica = `Composição de custo unitário publicada pelo ${item.fonte === "SICOR" ? "DER-MG (SICOR-MG)" : "DNIT"} — ${rotuloBase(selDaFonte!.base)}${item.fonte === "SICRO" ? " (sem desoneração)" : ""}`;
   const precos = await precificar(ex, [id, ...(linhas ?? []).map((l) => l.itemId)], ctx);
   const precoItem = precos.get(id)!;
+  const mostrarSeletor = (fonte: string) => !item.oficial || fonte === item.fonte;
   const listaCotacoes = item.fonte === "PROPRIA" && item.tipo === "INSUMO" ? await cotacoes(ex, id) : [];
   const podeEditar = temPermissao(u, "COMPOSICOES");
 
@@ -113,7 +114,15 @@ export default async function DetalheItem({ params, searchParams }: { params: Pr
         </dl>
         {avisoRegime && <p className="mt-2 rounded bg-amber-50 px-3 py-2 text-xs text-amber-900">{avisoRegime}</p>}
         <form className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-sm">
-          {sel.map((s) => (
+          {/* item oficial: só a base do seu catálogo; próprio: todas (os componentes podem ser de qualquer fonte).
+              As escolhas das demais fontes seguem ocultas, para não se perderem ao aplicar. */}
+          {sel.filter((s) => !mostrarSeletor(s.fonte)).map((s) => (
+            <Fragment key={s.fonte}>
+              <input type="hidden" name={`b_${s.fonte}`} value={s.base.revisaoId} />
+              <input type="hidden" name={`r_${s.fonte}`} value={s.regime ?? ""} />
+            </Fragment>
+          ))}
+          {sel.filter((s) => mostrarSeletor(s.fonte)).map((s) => (
             <span key={s.fonte} className="flex items-center gap-1">
               <span className="font-medium">{s.fonte}:</span>
               <select name={`b_${s.fonte}`} defaultValue={s.base.revisaoId} aria-label={`Competência ${s.fonte}`} className="rounded border border-slate-300 px-2 py-1">
@@ -124,7 +133,9 @@ export default async function DetalheItem({ params, searchParams }: { params: Pr
               </select>
             </span>
           ))}
-          <label className="flex items-center gap-1">Data p/ cotações <input type="date" name="data" defaultValue={dataRef} className="rounded border border-slate-300 px-2 py-1" /></label>
+          {item.oficial
+            ? <input type="hidden" name="data" value={dataRef} />
+            : <label className="flex items-center gap-1">Data p/ cotações <input type="date" name="data" defaultValue={dataRef} className="rounded border border-slate-300 px-2 py-1" /></label>}
           <button className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-50">Aplicar</button>
         </form>
       </section>

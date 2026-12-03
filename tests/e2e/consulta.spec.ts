@@ -38,6 +38,10 @@ test("busca sem acento, troca de regime e analítica SINAPI com subcomposição"
   await page.goto("/consulta?q=podotatil&tipo=COMPOSICAO");
   await page.getByRole("link", { name: "104658" }).first().click();
   await expect(page.getByRole("row", { name: /88316/ })).toContainText("SERVENTE");
+  // item oficial: só o seletor da sua própria fonte
+  await expect(page.getByLabel("Competência SINAPI")).toBeVisible();
+  await expect(page.getByLabel("Competência EMOP")).toHaveCount(0);
+  await expect(page.getByLabel("Data p/ cotações")).toHaveCount(0);
   const semDes = await page.locator("dd").filter({ hasText: "Encargos sociais sem desoneração" }).innerText();
   await page.getByLabel("Regime SINAPI").selectOption("COM_DESONERACAO");
   await page.getByRole("button", { name: "Aplicar" }).click();
