@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Identificacao } from "@/lib/importacao/tipos";
 import type { Lote } from "@/lib/importacao/servico";
-import { acaoCancelar, acaoConfirmar, acaoEnviarLote, acaoIniciar, acaoValidar } from "../acoes";
+import { acaoCancelar, acaoConfirmar, acaoIniciar, acaoValidar } from "../acoes";
 
 type Fase = "fonte" | "arquivos" | "analisando" | "identificado" | "enviando" | "validando" | "previa" | "gravando" | "concluido";
 interface Original { nome: string; tamanho: number; sha256: string }
@@ -105,10 +105,14 @@ export function Assistente() {
     const esperas = [1000, 2000, 4000, 8000, 15000];
     for (let tentativa = 0; ; tentativa++) {
       try {
-        const r = await acaoEnviarLote(id, lote);
+        // endereço próprio (não ação de servidor): o texto vai direto ao banco, sem reprocessamento
+        const resp = await fetch(`/api/importacao/${id}/lote`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(lote) });
+        if (resp.status >= 500 || resp.status === 0) throw new Error(`HTTP ${resp.status}`);
+        const r = (await resp.json().catch(() => null)) as { ok: boolean; erro?: string } | null;
+        if (!r) throw new Error("resposta inválida");
         if (r.ok) { setAvisoEnvio(null); return true; }
-        // erro de regra (ex.: importação cancelada): não adianta repetir
-        setErro(r.erro);
+        // erro de regra (ex.: importação cancelada, sessão expirada): não adianta repetir
+        setErro(r.erro ?? "Falha ao gravar os dados.");
         return false;
       } catch {
         if (tentativa >= esperas.length) {

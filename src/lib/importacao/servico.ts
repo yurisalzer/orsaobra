@@ -214,6 +214,55 @@ export async function gravarLote(ex: Executor, importacaoId: string, lote: Lote)
   if (cmds.length > 1) await ex.transacao(cmds);
 }
 
+/** Tamanho máximo do texto de um lote enviado pelo navegador. */
+export const LIMITE_TEXTO_LOTE = 3_000_000;
+
+/**
+ * Grava um lote recebido como TEXTO JSON ({ itens, precos, componentes,
+ * ocorrencias }), sem convertê-lo no servidor: o texto vai direto ao banco
+ * (um único parâmetro jsonb) e o PostgreSQL o desmonta. Assim o Worker da
+ * Cloudflare gasta quase nada de processamento por lote (o limite do plano
+ * gratuito é de poucos milissegundos por requisição).
+ */
+export async function gravarLoteTexto(ex: Executor, importacaoId: string, texto: string): Promise<void> {
+  if (texto.length > LIMITE_TEXTO_LOTE) throw new ErroImportacao("Lote grande demais.", "LOTE");
+  await ex.transacao([
+    { sql: `SELECT imp_exigir(EXISTS (SELECT 1 FROM importacao WHERE id = $1 AND status = 'RECEBIDA'), 'Importação não está recebendo dados.')`, params: [importacaoId] },
+    {
+      sql: `WITH d AS (SELECT $2::jsonb AS j),
+            chk AS (SELECT imp_exigir(jsonb_typeof(j) = 'object'
+                      AND coalesce(jsonb_array_length(j->'itens'), 0) + coalesce(jsonb_array_length(j->'precos'), 0)
+                        + coalesce(jsonb_array_length(j->'componentes'), 0) + coalesce(jsonb_array_length(j->'ocorrencias'), 0) <= 5000,
+                      'Lote inválido ou grande demais.') AS ok FROM d),
+            i AS (
+              INSERT INTO staging.stg_item (importacao_id, linha, arquivo, planilha, tipo, codigo, descricao, unidade, grupo, atributos, prioridade)
+              SELECT $1, x.linha, x.arquivo, x.planilha, x.tipo, x.codigo, x.descricao, x.unidade, x.grupo, x.atributos, x.prioridade
+                FROM d, chk, jsonb_to_recordset(coalesce(d.j->'itens', '[]')) AS x(linha int, arquivo text, planilha text, tipo text, codigo text, descricao text, unidade text, grupo text, atributos jsonb, prioridade int)
+              RETURNING 1),
+            p AS (
+              INSERT INTO staging.stg_preco (importacao_id, linha, arquivo, planilha, tipo, codigo, regime_codigo, valor_texto, valor, origem_preco, atributos)
+              SELECT $1, x.linha, x.arquivo, x.planilha, x.tipo, x.codigo, x.regime, x."valorTexto", x.valor::numeric, x."origemPreco", x.atributos
+                FROM d, chk, jsonb_to_recordset(coalesce(d.j->'precos', '[]')) AS x(linha int, arquivo text, planilha text, tipo text, codigo text, regime text, "valorTexto" text, valor text, "origemPreco" text, atributos jsonb)
+              RETURNING 1),
+            c AS (
+              INSERT INTO staging.stg_componente (importacao_id, linha, arquivo, planilha, composicao_codigo, regime_codigo, ordem, componente_tipo, componente_codigo,
+                                                  coeficiente_texto, coeficiente, percentual_texto, percentual, situacao)
+              SELECT $1, x.linha, x.arquivo, x.planilha, x.composicao, x.regime, x.ordem, x."componenteTipo", x."componenteCodigo",
+                     x."coeficienteTexto", x.coeficiente::numeric, x."percentualTexto", x.percentual::numeric, x.situacao
+                FROM d, chk, jsonb_to_recordset(coalesce(d.j->'componentes', '[]')) AS x(linha int, arquivo text, planilha text, composicao text, regime text, ordem int, "componenteTipo" text, "componenteCodigo" text,
+                                                       "coeficienteTexto" text, coeficiente text, "percentualTexto" text, percentual text, situacao text)
+              RETURNING 1),
+            o AS (
+              INSERT INTO verificacao_importacao (importacao_id, regra, severidade, mensagem, arquivo, planilha, linha, campo, valor)
+              SELECT $1, x.regra, x.severidade::"Severidade", left(x.mensagem, 2000), x.arquivo, x.planilha, x.linha, x.campo, left(x.valor, 500)
+                FROM d, chk, jsonb_to_recordset(coalesce(d.j->'ocorrencias', '[]')) AS x(regra text, severidade text, mensagem text, arquivo text, planilha text, linha int, campo text, valor text)
+              RETURNING 1)
+            SELECT (SELECT count(*) FROM i) + (SELECT count(*) FROM p) + (SELECT count(*) FROM c) + (SELECT count(*) FROM o) AS total`,
+      params: [importacaoId, texto],
+    },
+  ]);
+}
+
 // ---------------------------------------------------------------------------
 // 3. Validação (regras sobre o staging)
 // ---------------------------------------------------------------------------
