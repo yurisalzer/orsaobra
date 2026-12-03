@@ -43,6 +43,7 @@ const json = (v: unknown) => JSON.stringify(v);
 const NOME_FONTE: Record<string, string> = {
   SICOR: "SICOR-MG — Sistema de Custos Referenciais de Obras (DER-MG / SEINFRA-MG)",
   URBEL: "URBEL/SUDECAP — Tabelas de preços da Prefeitura de Belo Horizonte",
+  SIURB: "SIURB-SP — Tabelas de custos da Secretaria de Infraestrutura Urbana e Obras (Prefeitura de São Paulo)",
 };
 
 export async function iniciarImportacao(

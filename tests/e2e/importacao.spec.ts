@@ -25,7 +25,7 @@ async function entrar(page: Page) {
   await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
 }
 
-const ROTULO = { SINAPI: "SINAPI (Caixa)", EMOP: "EMOP-RJ", SICRO: "SICRO (DNIT)", SCO: "SCO-Rio (Prefeitura/FGV)", SICOR: "SICOR-MG (DER-MG)", URBEL: "URBEL/SUDECAP (Belo Horizonte)" };
+const ROTULO = { SINAPI: "SINAPI (Caixa)", EMOP: "EMOP-RJ", SICRO: "SICRO (DNIT)", SCO: "SCO-Rio (Prefeitura/FGV)", SICOR: "SICOR-MG (DER-MG)", URBEL: "URBEL/SUDECAP (Belo Horizonte)", SIURB: "SIURB-SP (São Paulo)" };
 
 type Arquivo = string | { name: string; mimeType: string; buffer: Buffer };
 
@@ -238,4 +238,37 @@ test("importa URBEL/SUDECAP (planilhas XLS), valida e publica; CPU do PTTS na co
   await expect(page.getByText(/Composição analítica publicada pela fonte — URBEL MG 07\/2026/)).toBeVisible();
   await expect(page.getByRole("cell", { name: "31.40.32" })).toBeVisible();
   await page.screenshot({ path: "test-results/urbel-composicao.png", fullPage: true });
+});
+
+test("importa SIURB-SP (planilhas por título), valida e publica; busca pelo código repetido entre cadernos", async ({ page }) => {
+  page.on("dialog", (d) => d.accept());
+  await entrar(page);
+  const dir = path.join(FIX, "siurb");
+  const arquivos = fs.readdirSync(dir).map((n) => ({ name: n, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: fs.readFileSync(path.join(dir, n)) }));
+  await page.goto("/importacao/nova");
+  await page.getByLabel(ROTULO.SIURB).check();
+  await expect(page.getByText(/UF: SP/)).toBeVisible();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByLabel("Arquivos oficiais").setInputFiles(arquivos);
+  await page.getByRole("button", { name: "Analisar arquivos" }).click();
+  await page.getByLabel("Confirmo que a competência é 07/2026").check({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Iniciar importação" }).click();
+  await expect(page.getByRole("heading", { name: "7. Resultado da validação" })).toBeVisible({ timeout: 120_000 });
+  await page.getByLabel(/Li e estou ciente/).check();
+  await page.getByRole("button", { name: "Confirmar importação" }).click();
+  await expect(page.getByRole("heading", { name: "10. Importação gravada" })).toBeVisible({ timeout: 120_000 });
+  await page.goto("/importacao");
+  const linha = page.getByRole("row", { name: /SIURB\s+SP\s+07\/2026/ });
+  await linha.getByRole("button", { name: "Validar" }).click();
+  await expect(linha.getByText("Validada — aguardando publicação")).toBeVisible();
+  await linha.getByRole("button", { name: "Publicar" }).click();
+  await expect(linha.getByText("Publicada", { exact: true })).toBeVisible();
+
+  await page.goto("/consulta");
+  await page.getByLabel("Buscar").fill("2001001");
+  await page.getByRole("button", { name: "Buscar" }).click();
+  await expect(page.getByRole("link", { name: "2001001-EDIF" })).toBeVisible();
+  await page.getByRole("link", { name: "2001001-INFRA" }).click();
+  await expect(page.getByText(/Composição analítica publicada pela fonte — SIURB SP 07\/2026/)).toBeVisible();
+  await page.screenshot({ path: "test-results/siurb-composicao.png", fullPage: true });
 });

@@ -167,3 +167,20 @@ Pacote RAR (ex.: `URBEL-SUDECAP_07-2026.rar`) com planilhas XLS (BIFF), reconhec
 
 - Códigos `NN.NN.NN`; linhas sem unidade e sem valor são títulos (`NN` capítulo, `NN.NN` grupo).
 - Componentes das CPUs que não constam das tabelas do pacote (insumos da tabela geral da SUDECAP) entram sem preço.
+
+## SIURB-SP (Secretaria de Infraestrutura Urbana e Obras — Prefeitura de São Paulo) — 07/2026
+
+Pacote RAR (ex.: `siurb-sp_07-26.rar`) com planilhas XLS/XLSX reconhecidas pelo título da linha 2 (L1 "SECRETARIA DE INFRAESTRUTURA URBANA E OBRAS"; título com "SEM DESONERAÇÃO" ou "COM DESONERAÇÃO" e "DATA-BASE: JUL/2026"). O pacote de 07/2026 traz só o regime sem desoneração.
+
+| Título | Colunas | Uso |
+|---|---|---|
+| CUSTOS UNITÁRIOS DE EDIFICAÇÕES / DE INFRAESTRUTURA URBANA | CÓDIGO, DESCRIÇÃO, UNIDADE, CUSTO UNIT R$ (títulos com "." ou vazio) | custo dos serviços |
+| COMPOSIÇÕES DE EDIFICAÇÕES / DE INFRAESTRUTURA URBANA; COMPOSIÇÕES AUXILIARES | serviço: CÓDIGO (A), NOME (B), UNID (H), VALOR (J); componente: CODINS (C), NOMINS (D), UNID (E), CUSTO UNIT (F), COEF (G), Vparc (I) | composição publicada |
+| INSUMOS | CÓDIGO, DESCRIÇÃO, UNIDADE, CUSTO UNITÁRIO R$ | preço dos insumos |
+| EQUIPAMENTOS CUSTOS UNITÁRIOS | CÓDIGO, DESCRIÇÃO, EM OPERAÇÃO, À DISPOSIÇÃO | preço = em operação |
+| MÃO DE OBRA HORISTA / MENSALISTA | CÓDIGO, DESCRIÇÃO, SEM ENCARGOS, COM ENCARGOS | preço = com encargos |
+
+- 37 códigos existem em Edificações e Infraestrutura com serviços diferentes: importados como `CÓDIGO-EDIF` / `CÓDIGO-INFRA`.
+- Composição auxiliar tem o código do insumo que compõe (ex.: 10501 Areia lavada).
+- Serviços em "%" com fórmula no lugar do preço (ex.: "25+20N") entram sem preço, com a fórmula nos atributos.
+- BDI, encargos sociais, parâmetros de equipamentos, memória de cálculo e critérios de medição não são usados.

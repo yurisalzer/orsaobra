@@ -10,7 +10,7 @@ export const PERMISSOES = [
   { codigo: "COMPOSICOES", nome: "Composições próprias", descricao: "Criar e editar insumos e composições próprias e registrar cotações." },
   { codigo: "BDI", nome: "Perfis de BDI", descricao: "Criar, editar e arquivar perfis de BDI." },
   { codigo: "CABECALHOS", nome: "Cabeçalhos", descricao: "Cadastrar logos e textos dos cabeçalhos dos relatórios." },
-  { codigo: "IMPORTACAO", nome: "Importação de bases", descricao: "Importar, validar e publicar bases (SINAPI, EMOP, SICRO, SCO, SICOR-MG, URBEL/SUDECAP) e conferir bases não publicadas." },
+  { codigo: "IMPORTACAO", nome: "Importação de bases", descricao: "Importar, validar e publicar bases (SINAPI, EMOP, SICRO, SCO, SICOR-MG, URBEL/SUDECAP, SIURB-SP) e conferir bases não publicadas." },
   { codigo: "MEDICOES_VER", nome: "Ver contratos e medições", descricao: "Abrir contratos, planilhas contratuais e medições." },
   { codigo: "MEDICOES_EDITAR", nome: "Editar contratos e medições", descricao: "Cadastrar contratos, montar e confirmar a planilha contratual e lançar medições." },
   { codigo: "USUARIOS", nome: "Usuários e permissões", descricao: "Cadastrar usuários, ativar/desativar e alterar permissões (administrador)." },
