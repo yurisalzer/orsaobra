@@ -1052,9 +1052,11 @@ export async function montarAnaliticos(ex: Executor, revisaoId: string, itens: L
   if (semVersao.length) {
     const linhas = await ex.consulta<{ chave: string; analitica: AnaliticaSicro }>(
       `SELECT x.chave, p.atributos->'analitica_sicro' AS analitica
-         FROM jsonb_to_recordset($1::jsonb) AS x(chave text, item uuid, base uuid)
-         JOIN LATERAL (SELECT atributos FROM preco WHERE base_revisao_id = x.base AND item_id = x.item AND atributos ? 'analitica_sicro' LIMIT 1) p ON true`,
-      [json(semVersao.map((it) => ({ chave: it.id, item: it.itemReferenciaId, base: it.baseRevisaoId })))],
+         FROM jsonb_to_recordset($1::jsonb) AS x(chave text, item uuid, base uuid, regime text)
+         JOIN LATERAL (SELECT pr.atributos FROM preco pr LEFT JOIN regime rg ON rg.id = pr.regime_id
+                        WHERE pr.base_revisao_id = x.base AND pr.item_id = x.item AND pr.atributos ? 'analitica_sicro'
+                        ORDER BY (rg.codigo IS NOT DISTINCT FROM x.regime) DESC LIMIT 1) p ON true`,
+      [json(semVersao.map((it) => ({ chave: it.id, item: it.itemReferenciaId, base: it.baseRevisaoId, regime: it.regime })))],
     );
     for (const l of linhas) sicro.set(l.chave, l.analitica);
   }

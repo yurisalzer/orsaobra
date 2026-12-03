@@ -138,3 +138,18 @@ Dois ZIPs: `ARQUIVOS-COM-CATALOGO-DAS-COMPOSICOES-O-EXCEL.zip` (onerado → regi
   percentual sobre a mão de obra não é publicada. O orçamento usa sempre o preço publicado.
 - No FGV06 do O há um grupo ("IP 07 Torres de Aço") na coluna do subgrupo; tratado como grupo.
 - FGV02 (Tabelas, .xls) e FGV08 (Ocorrências) não são necessários.
+
+## SICOR-MG (DER-MG / SEINFRA-MG) — 07/2026, Região Leste
+
+Pacote RAR (ex.: `SICOR-MG 07-26.rar`) por região. Arquivos usados, por regime:
+`AAAAMM_<REGIÃO>_SEM_DESONERACAO_XLS_SERVICOS.xlsx` e `..._XLS_COMPOSICAO.xlsx` (e os `COM_DESONERACAO`).
+Os relatórios de insumos (`Relatorio_Insumos_*`) e os PDFs não são usados.
+
+| Arquivo | Conteúdo (aba "Relatório") | Uso |
+|---|---|---|
+| XLS_SERVICOS | cabeçalho por caderno ("TABELA REFERENCIAL … OBRAS DE EDIFICAÇÃO / RODOVIÁRIAS / CONSULTORIA E PROJETOS", "Região Leste - S/ Desoneração", "JULHO/2026"); colunas CÓDIGO (A), DESCRIÇÃO DO SERVIÇO (C), UNIDADE (G), CUSTO UNITÁRIO (H); títulos de grupo com código numérico | custo do serviço |
+| XLS_COMPOSICAO | um bloco por serviço: "Serviço: RO-00206 - …" + "Unidade:" (AC); seções Equipamento (Ut.Pr H, Ut.Impr M, Vl.Hr.Prod R, Vl.Hr.Imp Z, Consumo AF, Custo Horário AL), Mão-de-Obra (Encargos L, Custo T, Consumo AE, Custo Horário AM), Produção da Equipe (F), FIC (F; valor AE), Materiais / Serviços / Itens de Transporte / Momento de Transporte; "Custo Unitário do serviço:" (AH) | composição (formato SICRO), preços de insumos |
+
+- Códigos: serviços `ED-`, `RO-`, `CO-`; insumos `MAT??-`, `MO??-`, `EQ??-`; transporte `IT??-`.
+- Composições auxiliares que não constam da tabela de serviços entram com o custo do relatório de composições.
+- Uma região por competência (a região fica nos atributos dos serviços e no layout da importação).

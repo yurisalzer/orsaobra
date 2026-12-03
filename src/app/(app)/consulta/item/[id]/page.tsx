@@ -64,9 +64,10 @@ export default async function DetalheItem({ params, searchParams }: { params: Pr
   }
   // SICRO: composição publicada em formato próprio (guardada junto ao custo)
   const analiticaSicro = !linhas && item.oficial && item.tipo === "COMPOSICAO" && selDaFonte
-    ? ((historico.find((h) => h.revisaoId === selDaFonte.base.revisaoId && h.atributos && "analitica_sicro" in h.atributos)?.atributos as { analitica_sicro?: AnaliticaSicro } | null)?.analitica_sicro ?? null)
+    ? (((historico.find((h) => h.revisaoId === selDaFonte.base.revisaoId && h.regime === selDaFonte.regime && h.atributos && "analitica_sicro" in h.atributos)
+        ?? historico.find((h) => h.revisaoId === selDaFonte.base.revisaoId && h.atributos && "analitica_sicro" in h.atributos))?.atributos as { analitica_sicro?: AnaliticaSicro } | null)?.analitica_sicro ?? null)
     : null;
-  if (analiticaSicro) tituloAnalitica = `Composição de custo unitário publicada pelo DNIT — ${rotuloBase(selDaFonte!.base)} (sem desoneração)`;
+  if (analiticaSicro) tituloAnalitica = `Composição de custo unitário publicada pelo ${item.fonte === "SICOR" ? "DER-MG (SICOR-MG)" : "DNIT"} — ${rotuloBase(selDaFonte!.base)}${item.fonte === "SICRO" ? " (sem desoneração)" : ""}`;
   const precos = await precificar(ex, [id, ...(linhas ?? []).map((l) => l.itemId)], ctx);
   const precoItem = precos.get(id)!;
   const listaCotacoes = item.fonte === "PROPRIA" && item.tipo === "INSUMO" ? await cotacoes(ex, id) : [];

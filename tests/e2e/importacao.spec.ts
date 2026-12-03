@@ -25,11 +25,11 @@ async function entrar(page: Page) {
   await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
 }
 
-const ROTULO = { SINAPI: "SINAPI (Caixa)", EMOP: "EMOP-RJ", SICRO: "SICRO (DNIT)", SCO: "SCO-Rio (Prefeitura/FGV)" };
+const ROTULO = { SINAPI: "SINAPI (Caixa)", EMOP: "EMOP-RJ", SICRO: "SICRO (DNIT)", SCO: "SCO-Rio (Prefeitura/FGV)", SICOR: "SICOR-MG (DER-MG)" };
 
 type Arquivo = string | { name: string; mimeType: string; buffer: Buffer };
 
-async function ateIniciar(page: Page, fonte: "SINAPI" | "EMOP" | "SICRO" | "SCO", arquivos: Arquivo[], competencia = "09/2026") {
+async function ateIniciar(page: Page, fonte: keyof typeof ROTULO, arquivos: Arquivo[], competencia = "09/2026") {
   await page.goto("/importacao/nova");
   await page.getByLabel(ROTULO[fonte]).check();
   await page.getByRole("button", { name: "Continuar" }).click();
@@ -43,7 +43,7 @@ async function ateIniciar(page: Page, fonte: "SINAPI" | "EMOP" | "SICRO" | "SCO"
   await iniciar.click();
 }
 
-async function importar(page: Page, fonte: "SINAPI" | "EMOP" | "SICRO" | "SCO", arquivos: Arquivo[], competencia?: string) {
+async function importar(page: Page, fonte: keyof typeof ROTULO, arquivos: Arquivo[], competencia?: string) {
   await ateIniciar(page, fonte, arquivos, competencia);
   await expect(page.getByRole("heading", { name: "7. Resultado da validação" })).toBeVisible({ timeout: 120_000 });
   await expect(page.getByRole("heading", { name: /8. Pré-visualização/ })).toBeVisible();
@@ -169,4 +169,40 @@ test("importa SCO-Rio pelos dois ZIPs (O e D), valida e publica; busca por códi
   await expect(page.getByRole("cell", { name: "% sobre a mão de obra" })).toBeVisible();
   await expect(page.getByText("R$ 194,98").first()).toBeVisible();
   await page.screenshot({ path: "test-results/sco-composicao.png", fullPage: true });
+});
+
+test("importa SICOR-MG (região Leste, dois regimes), valida e publica; composição publicada pelo DER-MG na consulta", async ({ page }) => {
+  page.on("dialog", (d) => d.accept());
+  await entrar(page);
+  const dir = path.join(FIX, "sicor");
+  const arquivos = fs.readdirSync(dir).map((n) => ({ name: n, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: fs.readFileSync(path.join(dir, n)) }));
+  await page.goto("/importacao/nova");
+  await page.getByLabel(ROTULO.SICOR).check();
+  await expect(page.getByText(/UF: MG/)).toBeVisible();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByLabel("Arquivos oficiais").setInputFiles(arquivos);
+  await page.getByRole("button", { name: "Analisar arquivos" }).click();
+  await expect(page.getByText(/Região Leste/).first()).toBeVisible({ timeout: 60_000 });
+  await page.getByLabel("Confirmo que a competência é 07/2026").check();
+  await page.getByRole("button", { name: "Iniciar importação" }).click();
+  await expect(page.getByRole("heading", { name: "7. Resultado da validação" })).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText("Composições analíticas ausentes nos arquivos")).toHaveCount(0);
+  await page.getByLabel(/Li e estou ciente/).check();
+  await page.getByRole("button", { name: "Confirmar importação" }).click();
+  await expect(page.getByRole("heading", { name: "10. Importação gravada" })).toBeVisible({ timeout: 120_000 });
+  await page.goto("/importacao");
+  const linha = page.getByRole("row", { name: /SICOR\s+MG\s+07\/2026/ });
+  await linha.getByRole("button", { name: "Validar" }).click();
+  await expect(linha.getByText("Validada — aguardando publicação")).toBeVisible();
+  await linha.getByRole("button", { name: "Publicar" }).click();
+  await expect(linha.getByText("Publicada", { exact: true })).toBeVisible();
+
+  await page.goto("/consulta");
+  await page.getByLabel("Buscar").fill("RO-00206");
+  await page.getByRole("button", { name: "Buscar" }).click();
+  await page.getByRole("link", { name: "RO-00206" }).click();
+  await expect(page.getByRole("heading", { name: /Composição de custo unitário publicada pelo DER-MG \(SICOR-MG\)/ })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "EQRO-1511" })).toBeVisible();
+  await expect(page.getByText("R$ 419,47").first()).toBeVisible();
+  await page.screenshot({ path: "test-results/sicor-composicao.png", fullPage: true });
 });

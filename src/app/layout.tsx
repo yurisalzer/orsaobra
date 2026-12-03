@@ -3,8 +3,8 @@ import "./globals.css";
 import { SCRIPT_TEMA } from "./TemaSeletor";
 
 export const metadata: Metadata = {
-  title: "Orçamento de Obras — EMOP, SINAPI, SICRO e SCO",
-  description: "Elaboração de orçamentos de obras com bases EMOP-RJ, SINAPI, SICRO e SCO-Rio",
+  title: "Orçamento de Obras — EMOP, SINAPI, SICRO, SCO e SICOR",
+  description: "Elaboração de orçamentos de obras com bases EMOP-RJ, SINAPI, SICRO, SCO-Rio e SICOR-MG",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

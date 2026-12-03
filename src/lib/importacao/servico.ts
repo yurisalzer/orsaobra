@@ -39,6 +39,11 @@ const json = (v: unknown) => JSON.stringify(v);
 // 1. Início
 // ---------------------------------------------------------------------------
 
+/** Nome oficial das fontes (cadastro automático na primeira importação). */
+const NOME_FONTE: Record<string, string> = {
+  SICOR: "SICOR-MG — Sistema de Custos Referenciais de Obras (DER-MG / SEINFRA-MG)",
+};
+
 export async function iniciarImportacao(
   ex: Executor,
   p: {
@@ -51,7 +56,14 @@ export async function iniciarImportacao(
 ): Promise<{ importacaoId: string; baseRevisaoId: string; numeroRevisao: number }> {
   const { ident } = p;
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ident.competencia)) throw new ErroImportacao("Competência inválida.", "COMPETENCIA");
-  const [fonte] = await ex.consulta<{ id: string }>(`SELECT id FROM fonte WHERE codigo = $1`, [ident.fonte]);
+  let [fonte] = await ex.consulta<{ id: string }>(`SELECT id FROM fonte WHERE codigo = $1`, [ident.fonte]);
+  if (!fonte && NOME_FONTE[ident.fonte]) {
+    // fonte oficial conhecida ainda não cadastrada no banco (ex.: SICOR-MG): cadastra
+    [fonte] = await ex.consulta<{ id: string }>(
+      `INSERT INTO fonte (codigo, nome, oficial) VALUES ($1, $2, true) ON CONFLICT (codigo) DO UPDATE SET codigo = EXCLUDED.codigo RETURNING id`,
+      [ident.fonte, NOME_FONTE[ident.fonte]],
+    );
+  }
   if (!fonte) throw new ErroImportacao(`Fonte ${ident.fonte} não cadastrada.`, "FONTE");
 
   const shas = p.arquivos.map((a) => a.sha256.toLowerCase());
@@ -407,7 +419,9 @@ export async function opcaoComposicoesAnteriores(ex: Executor, importacaoId: str
      sem AS (
        SELECT DISTINCT s.codigo FROM staging.stg_item s
         WHERE s.importacao_id = $1 AND s.tipo = 'COMPOSICAO'
-          AND NOT EXISTS (SELECT 1 FROM staging.stg_componente c WHERE c.importacao_id = $1 AND c.composicao_codigo = s.codigo)),
+          AND NOT EXISTS (SELECT 1 FROM staging.stg_componente c WHERE c.importacao_id = $1 AND c.composicao_codigo = s.codigo)
+          -- SICRO/SICOR: analítica no formato próprio, guardada com o preço
+          AND NOT EXISTS (SELECT 1 FROM staging.stg_preco p WHERE p.importacao_id = $1 AND p.codigo = s.codigo AND p.atributos ? 'analitica_sicro')),
      mant AS (
        SELECT bc.* FROM base_composicao bc
          JOIN item_referencia ir ON ir.id = bc.item_id AND ir.tipo = 'COMPOSICAO'
@@ -558,7 +572,8 @@ export async function confirmarImportacao(
               LEFT JOIN regime rg ON rg.id = bc.regime_id
              WHERE bc.base_revisao_id = $2
                AND ir.codigo IN (SELECT s.codigo FROM staging.stg_item s WHERE s.importacao_id = $3 AND s.tipo = 'COMPOSICAO'
-                                   AND NOT EXISTS (SELECT 1 FROM staging.stg_componente c WHERE c.importacao_id = $3 AND c.composicao_codigo = s.codigo))
+                                   AND NOT EXISTS (SELECT 1 FROM staging.stg_componente c WHERE c.importacao_id = $3 AND c.composicao_codigo = s.codigo)
+                                   AND NOT EXISTS (SELECT 1 FROM staging.stg_preco p WHERE p.importacao_id = $3 AND p.codigo = s.codigo AND p.atributos ? 'analitica_sicro'))
                AND (bc.regime_id IS NULL OR rg.codigo IN (SELECT x->>'codigo' FROM importacao i, jsonb_array_elements(i.resumo->'identificacao'->'regimes') x WHERE i.id = $3))
                AND NOT EXISTS (SELECT 1 FROM base_composicao n WHERE n.base_revisao_id = $1 AND n.item_id = bc.item_id AND n.regime_id IS NOT DISTINCT FROM bc.regime_id)`,
       params: [imp.base_revisao_id, anterior.baseRevisaoId, I],

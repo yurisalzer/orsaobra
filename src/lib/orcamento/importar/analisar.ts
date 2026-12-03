@@ -275,6 +275,7 @@ export function fontePeloCodigo(codigo: string): string | null {
   const c = codigo.trim().toUpperCase();
   if (/^\d{2}\.\d{3}\.\d{4}(-\w)?$/.test(c)) return "EMOP";
   if (/^[A-Z]{2} ?\d{2}\.\d{2}\.\d{4}/.test(c)) return "SCO";
+  if (/^(ED|RO|CO)-\d{3,6}$/.test(c)) return "SICOR";
   return null;
 }
 
@@ -285,6 +286,7 @@ export function fonteCitada(texto: string | null): string | null {
   if (/sinapi/.test(t)) return "SINAPI";
   if (/sicro|dnit/.test(t)) return "SICRO";
   if (/\bsco\b|rio ?obras|sco-?rio/.test(t)) return "SCO";
+  if (/sicor|der-?mg/.test(t)) return "SICOR";
   if (/propri|cotac|mercado/.test(t)) return "PROPRIA";
   return null;
 }
@@ -422,7 +424,7 @@ export function identificarDados(textoAntes: string[][], textoTodo: string): Dad
   const bdi = /\bbdi\b[^0-9%\n]{0,30}?(\d{1,2}(?:[.,]\d{1,4})?)\s*%/.exec(t);
   if (bdi) d.bdi = lerNumero(bdi[1]) ?? undefined;
   const meses = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-  for (const [nome, fonte] of [["emop", "EMOP"], ["sinapi", "SINAPI"], ["sicro", "SICRO"], ["sco", "SCO"]] as const) {
+  for (const [nome, fonte] of [["emop", "EMOP"], ["sinapi", "SINAPI"], ["sicro", "SICRO"], ["sco", "SCO"], ["sicor", "SICOR"]] as const) {
     const re = new RegExp(`\\b${nome}\\b[^\\n]{0,40}?(?:(\\d{1,2})[/.-](\\d{4})|(${meses.join("|")})\\s*(?:de\\s*|/\\s*)?(\\d{4}))`);
     const m = re.exec(t);
     if (m) {

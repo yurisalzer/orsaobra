@@ -11,6 +11,9 @@ interface Original { nome: string; tamanho: number; sha256: string }
 interface Progresso { itens: number; precos: number; componentes: number; ocorrencias: number }
 type Validacao = Extract<Awaited<ReturnType<typeof acaoValidar>>, { ok: true }>["dados"];
 
+/** UF de cada fonte: SICOR é de Minas Gerais; as demais, do Rio de Janeiro. */
+const UF_DA_FONTE = { SINAPI: "RJ", EMOP: "RJ", SICRO: "RJ", SCO: "RJ", SICOR: "MG" } as const;
+
 const PASSOS = [
   "Fonte", "Arquivos", "Layout", "Competência", "Regimes", "Envio", "Validação", "Pré-visualização", "Confirmação e gravação", "Relatório",
 ];
@@ -24,7 +27,7 @@ const LIMITE_ARQUIVO = 200 * 1024 * 1024;
 
 export function Assistente() {
   const [fase, setFase] = useState<Fase>("fonte");
-  const [fonte, setFonte] = useState<"SINAPI" | "EMOP" | "SICRO" | "SCO">("SINAPI");
+  const [fonte, setFonte] = useState<"SINAPI" | "EMOP" | "SICRO" | "SCO" | "SICOR">("SINAPI");
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [ident, setIdent] = useState<Identificacao | null>(null);
   const [originais, setOriginais] = useState<Original[]>([]);
@@ -70,7 +73,7 @@ export function Assistente() {
         setFase("arquivos");
       }
     };
-    w.postMessage({ tipo: "identificar", arquivos, uf: "RJ", fonte });
+    w.postMessage({ tipo: "identificar", arquivos, uf: UF_DA_FONTE[fonte], fonte });
   }
 
   async function iniciar() {
@@ -180,15 +183,15 @@ export function Assistente() {
 
       {fase === "fonte" && (
         <Cartao titulo="1. Fonte de referência">
-          <div className="flex gap-4">
-            {(["SINAPI", "EMOP", "SICRO", "SCO"] as const).map((f) => (
+          <div className="flex flex-wrap gap-4">
+            {(["SINAPI", "EMOP", "SICRO", "SCO", "SICOR"] as const).map((f) => (
               <label key={f} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-3 ${fonte === f ? "border-marca-600 bg-marca-50" : "border-slate-200"}`}>
                 <input type="radio" name="fonte" checked={fonte === f} onChange={() => setFonte(f)} />
-                <span>{f === "SINAPI" ? "SINAPI (Caixa)" : f === "EMOP" ? "EMOP-RJ" : f === "SICRO" ? "SICRO (DNIT)" : "SCO-Rio (Prefeitura/FGV)"}</span>
+                <span>{f === "SINAPI" ? "SINAPI (Caixa)" : f === "EMOP" ? "EMOP-RJ" : f === "SICRO" ? "SICRO (DNIT)" : f === "SCO" ? "SCO-Rio (Prefeitura/FGV)" : "SICOR-MG (DER-MG)"}</span>
               </label>
             ))}
           </div>
-          <p className="mt-3 text-sm text-slate-500">UF: <strong>RJ</strong> (somente Rio de Janeiro nesta fase).</p>
+          <p className="mt-3 text-sm text-slate-500">UF: <strong>{UF_DA_FONTE[fonte]}</strong>{fonte === "SICOR" ? " (Minas Gerais; uma região do SICOR por importação)" : " (Rio de Janeiro)"}.</p>
           <Botao onClick={() => setFase("arquivos")}>Continuar</Botao>
         </Cartao>
       )}
@@ -200,6 +203,8 @@ export function Assistente() {
               ? "Envie o ZIP oficial \"SINAPI-AAAA-MM-formato-xlsx.zip\" (ou a planilha SINAPI_Referência_AAAA_MM.xlsx)."
               : fonte === "EMOP"
                 ? "Envie o RAR mensal da EMOP (ex.: 092026.rar) ou os arquivos DBF (EMOP, DIPR, COMP, MAT, ELEM, REUT)."
+                : fonte === "SICOR"
+                  ? "Envie o RAR do SICOR-MG (ex.: \"SICOR-MG 07-26.rar\") ou as planilhas da região: AAAAMM_REGIÃO_SEM_DESONERACAO_XLS_SERVICOS.xlsx e ..._XLS_COMPOSICAO.xlsx (e as COM_DESONERACAO, para os dois regimes). Os relatórios de insumos e os PDFs não são usados."
                 : fonte === "SCO"
                   ? "Envie os ZIPs do SCO (\"ARQUIVOS-COM-CATALOGO-DAS-COMPOSICOES-O-EXCEL.zip\" e/ou \"...-D-EXCEL.zip\") ou os XLSX FGV04, FGV06 e FGV07 de cada pacote. Envie o O (onerado) e o D (desonerado) juntos para ter os dois regimes."
                   : "Extraia o pacote do SICRO (ex.: rj-07-2026.7z) e selecione os relatórios XLSX (pode selecionar todos; os PDFs não são usados), ou envie-os num ZIP. São necessários: Sintético de Composições de Custos, Materiais, Mão de Obra e Equipamentos (com e sem desoneração) e Analítico de Composições de Custos."}

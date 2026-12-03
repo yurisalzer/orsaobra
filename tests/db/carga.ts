@@ -7,7 +7,7 @@ import { limparBanco, prisma } from "./ajuda";
 /** Banco limpo com as amostras reais (EMOP e SINAPI 09/2026) importadas e publicadas. */
 export async function carregarAmostras(ex: Executor) {
   await limparBanco();
-  for (const f of [{ codigo: "SINAPI", nome: "SINAPI" }, { codigo: "EMOP", nome: "EMOP-RJ" }, { codigo: "SICRO", nome: "SICRO" }, { codigo: "SCO", nome: "SCO-Rio" }, { codigo: "PROPRIA", nome: "Próprias", oficial: false }]) {
+  for (const f of [{ codigo: "SINAPI", nome: "SINAPI" }, { codigo: "EMOP", nome: "EMOP-RJ" }, { codigo: "SICRO", nome: "SICRO" }, { codigo: "SCO", nome: "SCO-Rio" }, { codigo: "SICOR", nome: "SICOR-MG" }, { codigo: "PROPRIA", nome: "Próprias", oficial: false }]) {
     await prisma.fonte.create({ data: f });
   }
   const usuarioId = (await prisma.usuario.create({ data: { email: "carga@t.com", nome: "Carga", senhaHash: "x", papel: "ADMIN" } })).id;
@@ -22,9 +22,9 @@ export async function carregarAmostras(ex: Executor) {
 /** Importa e publica; `ajustar` permite alterar o staging antes da validação (simular retificações). */
 export async function importarPublicar(
   ex: Executor, arqs: ReturnType<typeof arquivo>[], usuarioId: string,
-  opc: { retificacao?: string; ajustar?: (importacaoId: string) => Promise<void> } = {},
+  opc: { retificacao?: string; ajustar?: (importacaoId: string) => Promise<void>; uf?: string } = {},
 ) {
-  const id = await identificar(arqs, { uf: "RJ" });
+  const id = await identificar(arqs, { uf: opc.uf ?? "RJ" });
   const ini = await iniciarImportacao(ex, {
     ident: id.identificacao, usuarioId, arquivos: id.originais,
     autorizarDuplicidade: !!opc.retificacao, retificacao: opc.retificacao ? { motivo: opc.retificacao } : null,
