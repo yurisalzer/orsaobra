@@ -184,3 +184,20 @@ Pacote RAR (ex.: `siurb-sp_07-26.rar`) com planilhas XLS/XLSX reconhecidas pelo 
 - Composição auxiliar tem o código do insumo que compõe (ex.: 10501 Areia lavada).
 - Serviços em "%" com fórmula no lugar do preço (ex.: "25+20N") entram sem preço, com a fórmula nos atributos.
 - BDI, encargos sociais, parâmetros de equipamentos, memória de cálculo e critérios de medição não são usados.
+
+## DER-ES (Departamento de Edificações e de Rodovias do Espírito Santo) — Edificações, data-base 09/2026
+
+Pacote ZIP (ex.: `TABELA_REFERENCIAL_OBRAS_-_DER-ES_-_2026-05_-_SET.zip`) com três XLSX (sistema LABOR/CT-UFES) e os mesmos relatórios em PDF (não usados). Planilhas reconhecidas pelo cabeçalho: L3 contém "DER-ES"; L4 é o título; L6 traz o nome da tabela ("… SERVIÇOS NÃO DESONERADOS SETEMBRO/2026 …"). Data-base em "Data Base: Setembro/2026" (o nome do ZIP pode indicar outro mês). Caderno pelo nome do arquivo (`EDIFICAÇÕES` / `RODOVI…`). O pacote verificado traz só o regime não desonerado e só Edificações.
+
+| Título (L4) | Conteúdo | Uso |
+|---|---|---|
+| Planilha Orçamentária | Item (código com apóstrofo; 2 e 4 dígitos = títulos), Fonte/Código, Especificação, Und., Quant., Preço Unitário | custo dos serviços (sem BDI) |
+| Relatório de Composição de Preços Unitários do Orçamento | blocos "Planilha:" / "Serviço: código - descrição" / "Base:" com as seções Equipamento (A), Mão-de-obra (B), Itens de incidência (C), produção (D), Material (F), Serviços (G), Itens de transporte (H), Custo Direto Total | composição publicada (formato SICRO) |
+| Tabela de Custos Unitários Referenciais | "Categoria:" Mão-de-obra / Material / Equipamento / Serv.Terceiro; Código, Descrição, Und., Preço | preço dos insumos |
+
+- Códigos nas composições vêm como fórmula `="010201"`; na tabela, como texto `'010201`.
+- Na seção Serviços das composições as colunas "Custo" e "Consumo" estão trocadas em relação ao cabeçalho (col. 7 = consumo, col. 8 = custo; conferido pelo produto).
+- Mão de obra: a tabela de insumos publica o salário sem leis sociais (ex.: 9,13); o preço gravado é o "Sal/Hora c/ LS" das composições (LS 157,27%), e o salário sem LS fica nos atributos. Equipamento: preço = valor hora produtivo (improdutivo nos atributos).
+- Itens de incidência (ex.: "IF" Índice de Fabricação) vão para as observações da composição; itens de transporte entram como serviços auxiliares.
+- Composições do relatório fora da tabela de serviços entram como "Composição auxiliar"; serviços só referidos dentro de composições (ex.: custo horário "chp"/"chi") entram com o custo publicado.
+- Composição publicada sem nenhum insumo (ex.: 050212) vale o custo da tabela, sem analítica (INFO `COMPOSICAO_VAZIA`).

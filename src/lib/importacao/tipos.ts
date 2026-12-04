@@ -1,7 +1,7 @@
 import type { ArquivoEntrada } from "./leitores/arquivo";
 
 export type TipoItemImp = "INSUMO" | "COMPOSICAO";
-export type FonteOficial = "SINAPI" | "EMOP" | "SICRO" | "SCO" | "SICOR" | "URBEL" | "SIURB";
+export type FonteOficial = "SINAPI" | "EMOP" | "SICRO" | "SCO" | "SICOR" | "URBEL" | "SIURB" | "DER-ES";
 export type SeveridadeImp = "ERRO" | "AVISO" | "INFO";
 
 interface Origem {

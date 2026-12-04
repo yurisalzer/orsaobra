@@ -12,7 +12,7 @@ interface Progresso { itens: number; precos: number; componentes: number; ocorre
 type Validacao = Extract<Awaited<ReturnType<typeof acaoValidar>>, { ok: true }>["dados"];
 
 /** UF de cada fonte: SICOR é de Minas Gerais; as demais, do Rio de Janeiro. */
-const UF_DA_FONTE = { SINAPI: "RJ", EMOP: "RJ", SICRO: "RJ", SCO: "RJ", SICOR: "MG", URBEL: "MG", SIURB: "SP" } as const;
+const UF_DA_FONTE = { SINAPI: "RJ", EMOP: "RJ", SICRO: "RJ", SCO: "RJ", SICOR: "MG", URBEL: "MG", SIURB: "SP", "DER-ES": "ES" } as const;
 
 const PASSOS = [
   "Fonte", "Arquivos", "Layout", "Competência", "Regimes", "Envio", "Validação", "Pré-visualização", "Confirmação e gravação", "Relatório",
@@ -27,7 +27,7 @@ const LIMITE_ARQUIVO = 200 * 1024 * 1024;
 
 export function Assistente() {
   const [fase, setFase] = useState<Fase>("fonte");
-  const [fonte, setFonte] = useState<"SINAPI" | "EMOP" | "SICRO" | "SCO" | "SICOR" | "URBEL" | "SIURB">("SINAPI");
+  const [fonte, setFonte] = useState<"SINAPI" | "EMOP" | "SICRO" | "SCO" | "SICOR" | "URBEL" | "SIURB" | "DER-ES">("SINAPI");
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [ident, setIdent] = useState<Identificacao | null>(null);
   const [originais, setOriginais] = useState<Original[]>([]);
@@ -188,14 +188,14 @@ export function Assistente() {
       {fase === "fonte" && (
         <Cartao titulo="1. Fonte de referência">
           <div className="flex flex-wrap gap-4">
-            {(["SINAPI", "EMOP", "SICRO", "SCO", "SICOR", "URBEL", "SIURB"] as const).map((f) => (
+            {(["SINAPI", "EMOP", "SICRO", "SCO", "SICOR", "URBEL", "SIURB", "DER-ES"] as const).map((f) => (
               <label key={f} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-3 ${fonte === f ? "border-marca-600 bg-marca-50" : "border-slate-200"}`}>
                 <input type="radio" name="fonte" checked={fonte === f} onChange={() => setFonte(f)} />
-                <span>{f === "SINAPI" ? "SINAPI (Caixa)" : f === "EMOP" ? "EMOP-RJ" : f === "SICRO" ? "SICRO (DNIT)" : f === "SCO" ? "SCO-Rio (Prefeitura/FGV)" : f === "SICOR" ? "SICOR-MG (DER-MG)" : f === "URBEL" ? "URBEL/SUDECAP (Belo Horizonte)" : "SIURB-SP (São Paulo)"}</span>
+                <span>{f === "SINAPI" ? "SINAPI (Caixa)" : f === "EMOP" ? "EMOP-RJ" : f === "SICRO" ? "SICRO (DNIT)" : f === "SCO" ? "SCO-Rio (Prefeitura/FGV)" : f === "SICOR" ? "SICOR-MG (DER-MG)" : f === "URBEL" ? "URBEL/SUDECAP (Belo Horizonte)" : f === "SIURB" ? "SIURB-SP (São Paulo)" : "DER-ES (Espírito Santo)"}</span>
               </label>
             ))}
           </div>
-          <p className="mt-3 text-sm text-slate-500">UF: <strong>{UF_DA_FONTE[fonte]}</strong>{fonte === "SICOR" ? " (Minas Gerais; uma região do SICOR por importação)" : fonte === "URBEL" ? " (Belo Horizonte)" : fonte === "SIURB" ? " (São Paulo)" : " (Rio de Janeiro)"}.</p>
+          <p className="mt-3 text-sm text-slate-500">UF: <strong>{UF_DA_FONTE[fonte]}</strong>{fonte === "SICOR" ? " (Minas Gerais; uma região do SICOR por importação)" : fonte === "URBEL" ? " (Belo Horizonte)" : fonte === "SIURB" ? " (São Paulo)" : fonte === "DER-ES" ? " (Espírito Santo)" : " (Rio de Janeiro)"}.</p>
           <Botao onClick={() => setFase("arquivos")}>Continuar</Botao>
         </Cartao>
       )}
@@ -207,6 +207,8 @@ export function Assistente() {
               ? "Envie o ZIP oficial \"SINAPI-AAAA-MM-formato-xlsx.zip\" (ou a planilha SINAPI_Referência_AAAA_MM.xlsx)."
               : fonte === "EMOP"
                 ? "Envie o RAR mensal da EMOP (ex.: 092026.rar) ou os arquivos DBF (EMOP, DIPR, COMP, MAT, ELEM, REUT)."
+                : fonte === "DER-ES"
+                  ? "Envie o ZIP da tabela referencial do DER-ES (ex.: \"TABELA REFERENCIAL OBRAS - DER-ES - 2026-09 - SET.zip\") ou as planilhas XLSX de serviços, composições e insumos. Os PDFs não são usados."
                 : fonte === "SIURB"
                   ? "Envie o RAR do SIURB-SP (ex.: \"siurb-sp_07-26.rar\") ou as planilhas XLS/XLSX: custos unitários e composições de Edificações e de Infraestrutura, composições auxiliares, insumos, equipamentos e mão de obra. As planilhas são reconhecidas pelo título; BDI, encargos e critérios de medição não são usados."
                 : fonte === "URBEL"

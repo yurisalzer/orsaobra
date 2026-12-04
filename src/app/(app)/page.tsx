@@ -37,7 +37,7 @@ export default async function Inicio() {
         )}
         {publicadas.length === 0 ? (
           <p className="text-sm text-slate-500">
-            Nenhuma base publicada ainda. Um administrador deve importar e publicar as bases SINAPI, EMOP-RJ, SICRO, SCO-Rio, SICOR-MG, URBEL/SUDECAP ou SIURB-SP
+            Nenhuma base publicada ainda. Um administrador deve importar e publicar as bases SINAPI, EMOP-RJ, SICRO, SCO-Rio, SICOR-MG, URBEL/SUDECAP, SIURB-SP ou DER-ES
             no menu Importação.
           </p>
         ) : (

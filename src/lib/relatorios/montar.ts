@@ -148,7 +148,7 @@ const estiloEtapa = (nivel: number) => (nivel === 0 ? "grupo1" : nivel === 1 ? "
 /** Rótulo da fonte nos relatórios. */
 const rotuloFonte = (f: string) => (f === "PROPRIA" ? "Próprio" : f === "INFORMADO" ? "Informado" : f);
 /** Quem publica a composição no formato SICRO (equipe/hora, FIC, transporte). */
-const publicador = (f: string) => (f === "SICOR" ? "DER-MG (SICOR-MG)" : "DNIT (SICRO)");
+const publicador = (f: string) => (f === "SICOR" ? "DER-MG (SICOR-MG)" : f === "DER-ES" ? "DER-ES" : "DNIT (SICRO)");
 const referenciaDoItem = (it: LinhaItem) => it.referenciaPreco ?? (it.fonte === "PROPRIA" ? "Próprio" : "—");
 
 function linhasTotais(e: EstadoRevisao, nCols: number): Linha[] {
@@ -406,7 +406,7 @@ async function abcInsumos(c: Contexto): Promise<Documento> {
   const curva = curvaAbc(comCusto.map((i) => ({ chave: i, valor: i.custo! })));
   const linhas: Linha[] = curva.map((l, i) => ({
     celulas: [String(i + 1), rotuloFonte(l.chave.fonte), l.chave.codigo,
-      `${l.chave.descricao}${l.chave.semAnalitica ? (l.chave.fonte === "SICRO" || l.chave.fonte === "SICOR" ? ` [composição ${l.chave.fonte} — não desmembrada]` : " [serviço sem analítica publicada]") : ""}`, l.chave.unidade ?? "",
+      `${l.chave.descricao}${l.chave.semAnalitica ? (l.chave.fonte === "SICRO" || l.chave.fonte === "SICOR" || l.chave.fonte === "DER-ES" ? ` [composição ${l.chave.fonte} — não desmembrada]` : " [serviço sem analítica publicada]") : ""}`, l.chave.unidade ?? "",
       arredondar(l.chave.quantidade, 4).toString(), l.chave.precoUnitario!.toString(), moeda2(l.valor), l.percentual.toDecimalPlaces(6).toString(), l.acumulado.toDecimalPlaces(6).toString(), l.classe],
     estilo: l.classe === "A" ? "destaque" : undefined,
   }));
@@ -419,7 +419,7 @@ async function abcInsumos(c: Contexto): Promise<Documento> {
       paragrafos: [
         "Quantidade do insumo = quantidade do serviço × coeficiente da composição (× (1 + percentual adicional), quando houver), somada em todos os serviços e em todas as composições auxiliares.",
         "Somente composições analíticas oficiais publicadas (na base e regime de cada item) ou próprias são usadas. Serviços sem analítica publicada entram inteiros, com o seu preço.",
-        ...(c.estado.itens.some((i) => (i.fonte === "SICRO" || i.fonte === "SICOR") && i.tipo === "COMPOSICAO") ? ["Composições do SICRO e do SICOR-MG entram inteiras: DNIT e DER-MG publicam a composição por equipe/hora (com produção, FIC e tempo fixo), que não é convertida em coeficientes por unidade."] : []),
+        ...(c.estado.itens.some((i) => (i.fonte === "SICRO" || i.fonte === "SICOR" || i.fonte === "DER-ES") && i.tipo === "COMPOSICAO") ? ["Composições do SICRO, do SICOR-MG e do DER-ES entram inteiras: os órgãos publicam a composição por equipe/hora (com produção, FIC e tempo fixo), que não é convertida em coeficientes por unidade."] : []),
         `Custo direto do orçamento: R$ ${formatarNumero(c.estado.totais.custoDireto, 2)}; soma dos insumos: R$ ${formatarNumero(total, 2)}. A diferença decorre dos arredondamentos dos preços unitários e das próprias composições oficiais.`,
       ],
     },

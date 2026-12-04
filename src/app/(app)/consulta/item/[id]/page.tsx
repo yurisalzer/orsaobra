@@ -67,7 +67,7 @@ export default async function DetalheItem({ params, searchParams }: { params: Pr
     ? (((historico.find((h) => h.revisaoId === selDaFonte.base.revisaoId && h.regime === selDaFonte.regime && h.atributos && "analitica_sicro" in h.atributos)
         ?? historico.find((h) => h.revisaoId === selDaFonte.base.revisaoId && h.atributos && "analitica_sicro" in h.atributos))?.atributos as { analitica_sicro?: AnaliticaSicro } | null)?.analitica_sicro ?? null)
     : null;
-  if (analiticaSicro) tituloAnalitica = `Composição de custo unitário publicada pelo ${item.fonte === "SICOR" ? "DER-MG (SICOR-MG)" : "DNIT"} — ${rotuloBase(selDaFonte!.base)}${item.fonte === "SICRO" ? " (sem desoneração)" : ""}`;
+  if (analiticaSicro) tituloAnalitica = `Composição de custo unitário publicada pelo ${item.fonte === "SICOR" ? "DER-MG (SICOR-MG)" : item.fonte === "DER-ES" ? "DER-ES" : "DNIT"} — ${rotuloBase(selDaFonte!.base)}${item.fonte === "SICRO" ? " (sem desoneração)" : ""}`;
   const precos = await precificar(ex, [id, ...(linhas ?? []).map((l) => l.itemId)], ctx);
   const precoItem = precos.get(id)!;
   const mostrarSeletor = (fonte: string) => !item.oficial || fonte === item.fonte;
