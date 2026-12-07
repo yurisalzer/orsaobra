@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { executorPg, type Executor } from "@/lib/banco/executor";
-import { MODELOS } from "@/lib/auth/permissoes";
+import { MODELOS, possuiPermissao } from "@/lib/auth/permissoes";
 import { conferirSenha } from "@/lib/auth/senha";
 import { criarUsuario, definirAtivo, definirPermissao, listarUsuarios, redefinirSenha, substituirPermissoes } from "@/lib/auth/usuarios";
 import { limparBanco, prisma } from "./ajuda";
@@ -52,6 +52,18 @@ describe("usuários e permissões", () => {
     // agora Maria é a única: ninguém consegue tirar dela, nem desativá-la
     await expect(definirAtivo(ex, maria, false, admin)).rejects.toThrow(/ao menos um usuário ativo/);
     await definirPermissao(ex, admin, "USUARIOS", true, maria);
+  });
+
+  it("importação de bases é exclusiva do administrador (segue \"Usuários e permissões\")", async () => {
+    const joao = await criarUsuario(ex, { nome: "João", email: "joao@exemplo.com", senha: "SenhaForte2026", permissoes: ["CONSULTA", "IMPORTACAO"] }, admin);
+    expect((await listarUsuarios(ex)).find((u) => u.id === joao)!.permissoes).toEqual(["CONSULTA"]);
+    expect(await definirPermissao(ex, joao, "IMPORTACAO", true, admin)).toEqual(["CONSULTA"]);
+    expect(await definirPermissao(ex, joao, "USUARIOS", true, admin)).toEqual(["CONSULTA", "IMPORTACAO", "USUARIOS"]);
+    expect(await definirPermissao(ex, joao, "USUARIOS", false, admin)).toEqual(["CONSULTA"]);
+    expect(await substituirPermissoes(ex, joao, MODELOS[1].permissoes, admin)).not.toContain("IMPORTACAO");
+    // marcada antes da regra, sem ser administrador: não vale
+    expect(possuiPermissao(["CONSULTA", "IMPORTACAO"], "IMPORTACAO")).toBe(false);
+    expect(possuiPermissao(["IMPORTACAO", "USUARIOS"], "IMPORTACAO")).toBe(true);
   });
 
   it("desativar encerra as sessões; nova senha provisória funciona e desbloqueia", async () => {

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { TemaSeletor } from "../TemaSeletor";
 import { acaoSair } from "./acoes";
 
-export interface ItemMenu { href: string; rotulo: string; emBreve?: boolean }
+export interface ItemMenu { href: string; rotulo: string; emBreve?: boolean; /** motivo; o item aparece, mas não abre */ desabilitado?: string }
 export interface GrupoMenu { rotulo: string; href?: string; itens?: ItemMenu[]; sair?: boolean; cabecalho?: string }
 
 const ativo = (caminho: string, href: string) => (href === "/" ? caminho === "/" : caminho === href || caminho.startsWith(`${href}/`));
@@ -65,10 +65,17 @@ export function MenuPrincipal({ grupos }: { grupos: GrupoMenu[] }) {
                 <ul className="grid grid-flow-col gap-x-8 gap-y-2.5" style={{ gridTemplateRows: `repeat(${Math.min(POR_COLUNA, itens.length + (g.sair ? 1 : 0))}, auto)` }}>
                   {itens.map((i) => (
                     <li key={i.href} role="none">
+                      {i.desabilitado ? (
+                        <span role="menuitem" aria-disabled="true" title={i.desabilitado}
+                          className="menu-item block cursor-not-allowed whitespace-nowrap opacity-40">
+                          {i.rotulo}
+                        </span>
+                      ) : (
                       <Link role="menuitem" href={i.href} aria-current={ativo(caminho, i.href) ? "page" : undefined}
                         className={`menu-item block whitespace-nowrap ${ativo(caminho, i.href) ? "menu-item-ativo" : ""}`}>
                         {i.rotulo}{i.emBreve && <span className="ml-2 rounded bg-white/10 px-1.5 py-0.5 text-[11px] text-white/70">em breve</span>}
                       </Link>
+                      )}
                     </li>
                   ))}
                   {g.sair && (

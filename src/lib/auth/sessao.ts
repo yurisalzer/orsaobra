@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { comandoAuditoria } from "../auditoria";
 import { executor } from "../banco/servidor";
-import { CODIGOS_PERMISSAO, PERMISSOES, type Permissao } from "./permissoes";
+import { CODIGOS_PERMISSAO, PERMISSOES, possuiPermissao, type Permissao } from "./permissoes";
 import { ipAtual } from "./requisicao";
 import { conferirSenha } from "./senha";
 
@@ -111,7 +111,7 @@ export async function usuarioAtual(): Promise<UsuarioSessao | null> {
 }
 
 export function temPermissao(u: { permissoes: readonly string[] }, p: Permissao): boolean {
-  return u.permissoes.includes(p);
+  return possuiPermissao(u.permissoes, p);
 }
 
 /** Erro de permissão em ações do servidor (vira mensagem para o usuário). */

@@ -10,7 +10,7 @@ export const PERMISSOES = [
   { codigo: "COMPOSICOES", nome: "Composições próprias", descricao: "Criar e editar insumos e composições próprias e registrar cotações." },
   { codigo: "BDI", nome: "Perfis de BDI", descricao: "Criar, editar e arquivar perfis de BDI." },
   { codigo: "CABECALHOS", nome: "Cabeçalhos", descricao: "Cadastrar logos e textos dos cabeçalhos dos relatórios." },
-  { codigo: "IMPORTACAO", nome: "Importação de bases", descricao: "Importar, validar e publicar bases (SINAPI, EMOP, SICRO, SCO, SICOR-MG, URBEL/SUDECAP, SIURB-SP, DER-ES) e conferir bases não publicadas." },
+  { codigo: "IMPORTACAO", nome: "Importação de bases", descricao: "Exclusiva do administrador (acompanha \"Usuários e permissões\"): importar, validar e publicar bases (SINAPI, EMOP, SICRO, SCO, SICOR-MG, URBEL/SUDECAP, SIURB-SP, DER-ES) e conferir bases não publicadas." },
   { codigo: "MEDICOES_VER", nome: "Ver contratos e medições", descricao: "Abrir contratos, planilhas contratuais e medições." },
   { codigo: "MEDICOES_EDITAR", nome: "Editar contratos e medições", descricao: "Cadastrar contratos, montar e confirmar a planilha contratual e lançar medições." },
   { codigo: "USUARIOS", nome: "Usuários e permissões", descricao: "Cadastrar usuários, ativar/desativar e alterar permissões (administrador)." },
@@ -27,10 +27,20 @@ export const DEPENDE_DE: Partial<Record<Permissao, Permissao>> = {
   MEDICOES_EDITAR: "MEDICOES_VER",
 };
 
+/** Permissões exclusivas do administrador: seguem "Usuários e permissões" e não são marcadas à parte. */
+export const SO_ADMINISTRADOR: readonly Permissao[] = ["IMPORTACAO"];
+
+/** Se o conjunto dá a permissão (as exclusivas do administrador valem só com "Usuários e permissões", mesmo que marcadas antes da regra). */
+export function possuiPermissao(permissoes: readonly string[], p: Permissao): boolean {
+  if (SO_ADMINISTRADOR.includes(p) && !permissoes.includes("USUARIOS")) return false;
+  return permissoes.includes(p);
+}
+
 /** Ajusta um conjunto de permissões às dependências (sem nada inventado: só acrescenta as exigidas). */
 export function completarPermissoes(lista: Iterable<string>): Permissao[] {
   const s = new Set([...lista].filter((p): p is Permissao => (CODIGOS_PERMISSAO as string[]).includes(p)));
   for (const p of [...s]) { const d = DEPENDE_DE[p]; if (d) s.add(d); }
+  for (const p of SO_ADMINISTRADOR) { if (s.has("USUARIOS")) s.add(p); else s.delete(p); }
   return CODIGOS_PERMISSAO.filter((p) => s.has(p));
 }
 

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useState, useTransition } from "react";
-import { completarPermissoes, MODELOS, PERMISSOES, rotuloPerfil, type Permissao } from "@/lib/auth/permissoes";
+import { completarPermissoes, MODELOS, PERMISSOES, rotuloPerfil, SO_ADMINISTRADOR, type Permissao } from "@/lib/auth/permissoes";
 import type { UsuarioLista } from "@/lib/auth/usuarios";
 import type { EmailRegistrado } from "@/lib/email/enviar";
 import { acaoAplicarModelo, acaoCriarUsuario, acaoDefinirAtivo, acaoDefinirPermissao, acaoRedefinirSenha } from "./acoes";
@@ -165,7 +165,7 @@ export function GestaoUsuarios({ usuarios, euId, emails, emailConfigurado }: { u
                   </td>
                   {PERMISSOES.map((p) => (
                     <td key={p.codigo} className="text-center">
-                      <input type="checkbox" className="h-4 w-4" checked={ps.includes(p.codigo)} disabled={pendente || !editavel || (eu && p.codigo === "USUARIOS")}
+                      <input type="checkbox" className="h-4 w-4" checked={ps.includes(p.codigo)} disabled={pendente || !editavel || (eu && p.codigo === "USUARIOS") || SO_ADMINISTRADOR.includes(p.codigo)}
                         aria-label={`${p.nome} — ${u.nome}`} title={p.descricao} onChange={(e) => alternar(u, p.codigo, e.target.checked)} />
                     </td>
                   ))}

@@ -119,6 +119,7 @@ table td:last-child {
 .menu-painel { background-color: #1b1f27; border: 1px solid rgb(255 255 255 / 0.06); }
 .menu-item { color: #f1f5f9; transition: color 0.15s; }
 .menu-item:hover, .menu-item:focus-visible, .menu-item-ativo { color: #7cc4ff; outline: none; }
+.menu-item[aria-disabled="true"]:hover { color: #f1f5f9; }
 
 /*
  * Opções das listas de seleção: o Windows abre a lista nativa com fundo próprio,

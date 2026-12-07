@@ -41,6 +41,7 @@ test("administrador cadastra usuário e libera ou bloqueia recursos pelas caixas
   await expect(page.getByLabel("Consulta de preços — Leitor Teste")).toBeChecked();
   await expect(page.getByLabel("Editar orçamentos — Leitor Teste")).not.toBeChecked();
   await expect(page.getByLabel("Importação de bases — Leitor Teste")).not.toBeChecked();
+  await expect(page.getByLabel("Importação de bases — Leitor Teste")).toBeDisabled(); // exclusiva do administrador
 
   // o leitor entra: menu e páginas restritos
   const ctx = await browser.newContext();
@@ -56,7 +57,9 @@ test("administrador cadastra usuário e libera ou bloqueia recursos pelas caixas
   await expect(menu.getByRole("menuitem", { name: "Usuários e Permissões" })).toHaveCount(0);
   await expect(menu.getByRole("menuitem", { name: "Cabeçalhos" })).toHaveCount(0);
   await menu.getByRole("button", { name: "Administrador" }).click();
-  await expect(menu.getByRole("menuitem", { name: "Importações" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: "Importações" })).toHaveAttribute("aria-disabled", "true"); // visível, mas só para administradores
+  await leitor.goto("/importacao/nova");
+  await expect(leitor.getByText(/exclusiva dos administradores/)).toBeVisible();
   await leitor.goto("/orcamentos");
   await expect(leitor.getByRole("link", { name: "Novo orçamento" })).toHaveCount(0);
   await leitor.goto("/orcamentos/novo");

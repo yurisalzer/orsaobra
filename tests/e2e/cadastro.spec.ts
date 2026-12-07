@@ -82,7 +82,7 @@ test("cadastro pela tela de login, confirmação por e-mail e liberação pelo a
   const menu = page.getByRole("navigation");
   await expect(menu.getByRole("link", { name: "Consulta" })).toBeVisible();
   await menu.getByRole("button", { name: "Administrador" }).click();
-  await expect(menu.getByRole("menuitem", { name: "Importações" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: "Importações" })).toHaveAttribute("aria-disabled", "true"); // visível, mas só para administradores
   await expect(menu.getByRole("menuitem", { name: "Sair" })).toBeVisible();
 });
 
