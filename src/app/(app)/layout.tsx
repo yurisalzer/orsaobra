@@ -1,11 +1,14 @@
 import { exigirUsuario, temPermissao, type Permissao } from "@/lib/auth/sessao";
 import { rotuloPerfil } from "@/lib/auth/permissoes";
-import { MenuPrincipal, type GrupoMenu, type ItemMenu } from "./MenuPrincipal";
+import { executor } from "@/lib/banco/servidor";
+import { TemaSeletor } from "../TemaSeletor";
+import { BuscaTopo } from "./BuscaTopo";
+import { MenuLateral, type GrupoMenu, type ItemMenu } from "./MenuLateral";
 
 type Item = ItemMenu & { permissao?: Permissao; semPermissao?: "ocultar" | "desabilitar" };
 
 /** Estrutura do menu; cada item aparece só para quem tem a permissão (ou desabilitado, se assim marcado), e o grupo some se ficar vazio. */
-function montarMenu(u: { nome: string; permissoes: readonly Permissao[] }): GrupoMenu[] {
+function montarMenu(u: { permissoes: readonly Permissao[] }): GrupoMenu[] {
   const pode = (i: Item) => !i.permissao || temPermissao(u, i.permissao);
   const grupo = (rotulo: string, itens: Item[], extra: Partial<GrupoMenu> = {}): GrupoMenu[] => {
     const visiveis: ItemMenu[] = itens
@@ -13,40 +16,52 @@ function montarMenu(u: { nome: string; permissoes: readonly Permissao[] }): Grup
       .map((i) => ({ href: i.href, rotulo: i.rotulo, emBreve: i.emBreve, ...(pode(i) ? {} : { desabilitado: "Disponível apenas para administradores." }) }));
     return visiveis.length || extra.sair ? [{ rotulo, itens: visiveis, ...extra }] : [];
   };
-  const direto = (rotulo: string, href: string, permissao?: Permissao): GrupoMenu[] => (pode({ href, rotulo, permissao }) ? [{ rotulo, href }] : []);
   return [
-    { rotulo: "Início", href: "/" },
-    ...grupo("Orçamentos", [
+    ...grupo("Principal", [
+      { href: "/", rotulo: "Início" },
       { href: "/orcamentos", rotulo: "Orçamentos", permissao: "ORCAMENTOS_VER" },
       { href: "/composicoes", rotulo: "Composições", permissao: "CONSULTA" },
       { href: "/bdi", rotulo: "BDIs", permissao: "BDI" },
+      { href: "/consulta", rotulo: "Consulta de preços", permissao: "CONSULTA" },
+      { href: "/contratos", rotulo: "Contratos", permissao: "MEDICOES_VER" },
     ]),
-    ...direto("Consulta de preços", "/consulta", "CONSULTA"),
-    ...direto("Contratos", "/contratos", "MEDICOES_VER"),
     ...grupo("Cadastros", [
-      { href: "/usuarios", rotulo: "Usuários e Permissões", permissao: "USUARIOS" },
       { href: "/empresas", rotulo: "Empresas", permissao: "MEDICOES_VER" },
-      { href: "/setores", rotulo: "Setores", permissao: "USUARIOS", emBreve: true },
       { href: "/cabecalhos", rotulo: "Cabeçalhos", permissao: "CABECALHOS" },
+      { href: "/usuarios", rotulo: "Usuários e Permissões", permissao: "USUARIOS" },
+      { href: "/setores", rotulo: "Setores", permissao: "USUARIOS", emBreve: true },
     ]),
     ...grupo("Administrador", [
       { href: "/importacao", rotulo: "Importações", permissao: "IMPORTACAO", semPermissao: "desabilitar" },
       { href: "/conta", rotulo: "Minha conta" },
       { href: "/contato", rotulo: "Contato" },
-    ], { sair: true, cabecalho: `${u.nome} · ${rotuloPerfil(u.permissoes)}` }),
+    ], { sair: true }),
   ];
 }
 
 export default async function LayoutApp({ children }: { children: React.ReactNode }) {
   const u = await exigirUsuario();
+  const consulta = temPermissao(u, "CONSULTA");
+  const fontes = consulta
+    ? await (await executor()).consulta<{ codigo: string; nome: string }>(
+      `SELECT DISTINCT f.codigo, f.nome FROM fonte f JOIN base_mensal b ON b.fonte_id = f.id JOIN base_revisao r ON r.base_id = b.id
+        WHERE r.status = 'PUBLICADA' AND f.oficial ORDER BY f.nome`,
+    )
+    : [];
   return (
-    <div className="flex-1">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5">
-          <MenuPrincipal grupos={montarMenu(u)} />
+    <div className="com-menu-lateral flex-1">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white print:hidden">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 lg:px-7">
+          <MenuLateral grupos={montarMenu(u)} />
+          {consulta ? <BuscaTopo fontes={fontes} /> : <div className="flex-1" />}
+          <div className="ml-auto flex items-center gap-3 text-sm">
+            <TemaSeletor />
+            <span className="hidden font-semibold text-slate-800 sm:inline">{u.nome}</span>
+            <span className="rounded-full bg-marca-50 px-2 py-0.5 text-xs text-marca-700">{rotuloPerfil(u.permissoes)}</span>
+          </div>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
+      <main className="mx-auto max-w-7xl px-4 py-6 lg:px-7">{children}</main>
     </div>
   );
 }

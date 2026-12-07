@@ -14,7 +14,7 @@ async function entrarComo(page: import("@playwright/test").Page) {
   await page.getByLabel("E-mail").fill(EMAIL);
   await page.getByLabel("Senha").fill(SENHA);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Olá, / })).toBeVisible();
 }
 test.beforeAll(async () => {
   execSync(`npx dotenv -e .env.test -- tsx scripts/criar-admin.ts ${EMAIL} "Fiscal"`, { env: { ...process.env, ADMIN_SENHA: SENHA }, stdio: "inherit" });
@@ -36,8 +36,7 @@ test.beforeAll(async () => {
 
 test("cadastro de empresa com responsáveis técnicos", async ({ page }) => {
   await entrarComo(page);
-  await page.getByRole("navigation").getByRole("button", { name: "Cadastros" }).click();
-  await page.getByRole("menuitem", { name: "Empresas" }).click();
+  await page.getByRole("link", { name: "Empresas" }).click();
   await page.getByRole("link", { name: "Nova empresa" }).click();
   await page.getByLabel("Razão social *").fill("CONSÓRCIO EXEMPLO");
   await page.getByLabel("CNPJ *").fill("19.378.246/0001-21");

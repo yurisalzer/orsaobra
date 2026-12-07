@@ -22,7 +22,7 @@ async function entrar(page: Page) {
   await page.getByLabel("E-mail").fill(EMAIL);
   await page.getByLabel("Senha").fill(SENHA);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Olá, / })).toBeVisible();
 }
 
 const ROTULO = { SINAPI: "SINAPI (Caixa)", EMOP: "EMOP-RJ", SICRO: "SICRO (DNIT)", SCO: "SCO-Rio (Prefeitura/FGV)", SICOR: "SICOR-MG (DER-MG)", URBEL: "URBEL/SUDECAP (Belo Horizonte)", SIURB: "SIURB-SP (São Paulo)", "DER-ES": "DER-ES (Espírito Santo)" };
@@ -70,7 +70,7 @@ test("importa EMOP (DBFs), confirma, valida e publica a base", async ({ page }) 
   await page.screenshot({ path: "test-results/importacao-bases.png", fullPage: true });
 
   await page.goto("/");
-  await expect(page.getByRole("cell", { name: /EMOP-RJ/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Bases vigentes" }).getByRole("listitem").filter({ hasText: "EMOP" })).toBeVisible();
 });
 
 test("reenviar o mesmo arquivo é bloqueado e exige autorização", async ({ page }) => {

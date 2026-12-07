@@ -24,7 +24,7 @@ async function entrar(page: Page) {
   await page.getByLabel("E-mail").fill(EMAIL);
   await page.getByLabel("Senha").fill(SENHA);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Olá, / })).toBeVisible();
 }
 
 async function adicionar(page: Page, etapa: string, busca: string, opcao: RegExp, quantidade: string) {
@@ -293,8 +293,7 @@ test("cronograma e relatórios: visualizar, PDF e Excel", async ({ page }) => {
 test("cabeçalho dos relatórios: cadastro com logo, escolha na obra e uso no relatório", async ({ page }) => {
   dialogos(page);
   await entrar(page);
-  await page.getByRole("navigation").getByRole("button", { name: "Cadastros" }).click();
-  await page.getByRole("menuitem", { name: "Cabeçalhos" }).click();
+  await page.getByRole("link", { name: "Cabeçalhos" }).click();
   await expect(page.getByRole("heading", { name: "Cabeçalhos dos relatórios" })).toBeVisible();
   // padrão sem logo
   await page.getByRole("button", { name: "Novo cabeçalho" }).click();
@@ -346,7 +345,7 @@ test("pesquisa na lista de orçamentos e exclusão de orçamento em elaboração
   const pesquisa = page.getByLabel("Pesquisar obras e orçamentos");
   for (const termo of ["creche", "OB-001", "SEI-120001", "cobertura"]) {
     await pesquisa.fill(termo);
-    await page.getByRole("button", { name: "Pesquisar" }).click();
+    await page.getByRole("main").getByRole("button", { name: "Pesquisar" }).click();
     await expect(page.getByRole("status")).toContainText("1 obra encontrada");
     await expect(page.getByRole("link", { name: "Reforma da cobertura" })).toBeVisible();
   }
@@ -602,7 +601,7 @@ test("acesso individual: sem acesso vê só na lista; o criador libera pelo bot�
   await outra.getByLabel("E-mail").fill(COLEGA);
   await outra.getByLabel("Senha").fill(SENHA);
   await outra.getByRole("button", { name: "Entrar" }).click();
-  await expect(outra.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(outra.getByRole("heading", { name: /^Olá, / })).toBeVisible();
   await outra.goto("/orcamentos");
   // vê na lista, mas sem link
   await expect(outra.getByText(/🔒 .*Reforma da cobertura/).first()).toBeVisible();

@@ -3,6 +3,7 @@
 @theme {
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --color-marca-50: #eef6ff;
+  --color-marca-200: #c7ddf5;
   --color-marca-600: #1d5fa8;
   --color-marca-700: #174c87;
   --color-marca-900: #0f2f55;
@@ -115,11 +116,16 @@ table td:last-child {
   html[data-tema="escuro"] img { opacity: 0.95; }
 }
 
-/* painel do menu principal: escuro nos dois temas, itens claros e destaque na cor da marca */
-.menu-painel { background-color: #1b1f27; border: 1px solid rgb(255 255 255 / 0.06); }
-.menu-item { color: #f1f5f9; transition: color 0.15s; }
-.menu-item:hover, .menu-item:focus-visible, .menu-item-ativo { color: #7cc4ff; outline: none; }
-.menu-item[aria-disabled="true"]:hover { color: #f1f5f9; }
+/* menu lateral: azul-escuro da marca nos dois temas, itens claros e destaque no item atual */
+.menu-lateral { background-color: #0f2f55; color: #cbd5e1; }
+html[data-tema="escuro"] .menu-lateral { background-color: #0a1d36; border-right: 1px solid rgb(255 255 255 / 0.06); }
+.menu-lateral-item { border-radius: 0.5rem; padding: 0.45rem 0.625rem; color: #cbd5e1; transition: background-color 0.15s, color 0.15s; }
+.menu-lateral-item:hover, .menu-lateral-item:focus-visible { background-color: rgb(255 255 255 / 0.06); color: #fff; outline: none; }
+.menu-lateral-ativo { background-color: rgb(255 255 255 / 0.12); color: #fff; font-weight: 500; }
+.menu-lateral-item[aria-disabled="true"]:hover { background-color: transparent; color: #cbd5e1; }
+/* com o menu lateral fixo, o conteúdo e o rodapé começam depois dele */
+@media (min-width: 1024px) { body:has(.com-menu-lateral) { padding-left: 16rem; } }
+@media print { body:has(.com-menu-lateral) { padding-left: 0; } }
 
 /*
  * Opções das listas de seleção: o Windows abre a lista nativa com fundo próprio,

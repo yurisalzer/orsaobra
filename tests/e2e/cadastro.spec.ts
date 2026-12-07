@@ -66,7 +66,7 @@ test("cadastro pela tela de login, confirmação por e-mail e liberação pelo a
   const adm = await ctx.newPage();
   adm.on("dialog", (d) => d.accept());
   await tentarEntrar(adm, ADMIN, SENHA_ADMIN);
-  await expect(adm.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(adm.getByRole("heading", { name: /^Olá, / })).toBeVisible();
   await adm.goto("/usuarios");
   await expect(adm.getByText("1 cadastro aguarda a liberação")).toBeVisible();
   await expect(adm.getByText("CPF 529.982.247-25 · Tel. (21) 98765-4321")).toBeVisible();
@@ -78,12 +78,11 @@ test("cadastro pela tela de login, confirmação por e-mail e liberação pelo a
   await ctx.close();
 
   await tentarEntrar(page, NOVO, SENHA);
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Olá, / })).toBeVisible();
   const menu = page.getByRole("navigation");
   await expect(menu.getByRole("link", { name: "Consulta" })).toBeVisible();
-  await menu.getByRole("button", { name: "Administrador" }).click();
-  await expect(menu.getByRole("menuitem", { name: "Importações" })).toHaveAttribute("aria-disabled", "true"); // visível, mas só para administradores
-  await expect(menu.getByRole("menuitem", { name: "Sair" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Importações" })).toHaveAttribute("aria-disabled", "true"); // visível, mas só para administradores
+  await expect(menu.getByRole("button", { name: "Sair" })).toBeVisible();
 });
 
 test("reenviar confirmação responde sem revelar se o e-mail existe", async ({ page }) => {

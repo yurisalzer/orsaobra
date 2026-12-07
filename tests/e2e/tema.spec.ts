@@ -10,7 +10,7 @@ test("tema claro, escuro e automático (segue o sistema); escolha lembrada", asy
   await page.getByLabel("E-mail").fill(EMAIL);
   await page.getByLabel("Senha").fill(SENHA);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Olá, / })).toBeVisible();
   const tema = () => page.evaluate(() => document.documentElement.dataset.tema);
   // tela: textos 1 px maiores; impressão: tamanhos originais
   const tamanhos = () => page.evaluate(() => {

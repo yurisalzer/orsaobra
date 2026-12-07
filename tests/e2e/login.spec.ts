@@ -35,27 +35,33 @@ test("login, tela inicial e saída", async ({ page }) => {
   await page.getByLabel("E-mail").fill(EMAIL);
   await page.getByLabel("Senha").fill(SENHA);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Olá, / })).toBeVisible();
   const menu = page.getByRole("navigation", { name: "Menu principal" });
-  // sem a marca "Orçamento de Obras": o "Início" leva à página inicial
-  await expect(menu.getByRole("link", { name: "Orçamento de Obras" })).toHaveCount(0);
-  await menu.getByRole("button", { name: "Administrador" }).click();
-  await expect(page.getByText("Admin E2E · Administrador")).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Importações" })).toBeVisible();
-  await menu.getByRole("button", { name: "Cadastros" }).hover();
-  await expect(menu.getByRole("menu", { name: "Cadastros" })).toContainText("Usuários e Permissões");
-  await expect(menu.getByRole("menu", { name: "Cadastros" })).toContainText("Empresas");
-  await expect(menu.getByRole("menu", { name: "Cadastros" })).toContainText("Setores");
-  await expect(menu.getByRole("menu", { name: "Cadastros" })).not.toContainText("Contato");
-  await page.screenshot({ path: "test-results/menu-cadastros.png" });
-  await menu.getByRole("button", { name: "Orçamentos" }).hover();
-  await expect(menu.getByRole("menuitem", { name: "BDIs" })).toBeVisible();
-  await page.screenshot({ path: "test-results/menu-orcamentos.png" });
+  // a marca "Orçamento de Obras" fica no topo do menu lateral, sem ser link (o "Início" leva à página inicial)
+  await expect(page.getByRole("link", { name: "Orçamento de Obras" })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "Início" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("banner")).toContainText("Admin E2E");
+  await expect(page.getByRole("banner")).toContainText("Administrador");
+  await expect(menu.getByRole("link", { name: "Importações" })).toBeVisible();
+  const cadastros = menu.getByRole("group", { name: "Cadastros" });
+  await expect(cadastros).toContainText("Usuários e Permissões");
+  await expect(cadastros).toContainText("Empresas");
+  await expect(cadastros).toContainText("Setores");
+  await expect(cadastros).not.toContainText("Contato");
+  await expect(menu.getByRole("group", { name: "Principal" }).getByRole("link", { name: "BDIs" })).toBeVisible();
+  // indicadores, trabalhos recentes, atalhos e bases vigentes
+  await expect(page.getByRole("heading", { name: "Continue de onde parou" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bases vigentes" })).toBeVisible();
+  // busca rápida no topo leva à consulta de preços
+  await page.getByLabel("Pesquisa rápida de insumo ou composição").fill("cimento");
+  await page.getByRole("button", { name: "Pesquisar" }).click();
+  await expect(page).toHaveURL(/\/consulta\?q=cimento/);
+  await expect(page.getByLabel("Buscar", { exact: true })).toHaveValue("cimento");
+  await page.goto("/");
   const cookie = (await page.context().cookies()).find((c) => c.name === "sessao");
   expect(cookie?.httpOnly).toBe(true);
   await page.screenshot({ path: "test-results/tela-inicial.png", fullPage: true });
-  await menu.getByRole("button", { name: "Administrador" }).click();
-  await menu.getByRole("menuitem", { name: "Sair" }).click();
+  await menu.getByRole("button", { name: "Sair" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);

@@ -19,14 +19,13 @@ async function entrar(page: Page, email: string, senha: string) {
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha").fill(senha);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Início" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Olá, / })).toBeVisible();
 }
 
 test("administrador cadastra usuário e libera ou bloqueia recursos pelas caixas", async ({ page, browser }) => {
   page.on("dialog", (d) => d.accept());
   await entrar(page, ADMIN, SENHA);
-  await page.getByRole("navigation").getByRole("button", { name: "Cadastros" }).click();
-  await page.getByRole("menuitem", { name: "Usuários e Permissões" }).click();
+  await page.getByRole("link", { name: "Usuários e Permissões" }).click();
   await expect(page.getByRole("heading", { name: "Usuários e permissões" })).toBeVisible();
   // a própria permissão de administrador não pode ser retirada
   await expect(page.getByLabel("Usuários e permissões — Admin Usuários")).toBeDisabled();
@@ -48,16 +47,13 @@ test("administrador cadastra usuário e libera ou bloqueia recursos pelas caixas
   const leitor = await ctx.newPage();
   await entrar(leitor, LEITOR, SENHA_LEITOR);
   const menu = leitor.getByRole("navigation");
-  await menu.getByRole("button", { name: "Orçamentos" }).click();
-  await expect(menu.getByRole("menuitem", { name: "Orçamentos" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "BDIs" })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "Orçamentos" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "BDIs" })).toHaveCount(0);
   // leitor vê Empresas (consulta), mas não Usuários nem Cabeçalhos
-  await menu.getByRole("button", { name: "Cadastros" }).click();
-  await expect(menu.getByRole("menuitem", { name: "Empresas" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Usuários e Permissões" })).toHaveCount(0);
-  await expect(menu.getByRole("menuitem", { name: "Cabeçalhos" })).toHaveCount(0);
-  await menu.getByRole("button", { name: "Administrador" }).click();
-  await expect(menu.getByRole("menuitem", { name: "Importações" })).toHaveAttribute("aria-disabled", "true"); // visível, mas só para administradores
+  await expect(menu.getByRole("link", { name: "Empresas" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Usuários e Permissões" })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "Cabeçalhos" })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "Importações" })).toHaveAttribute("aria-disabled", "true"); // visível, mas só para administradores
   await leitor.goto("/importacao/nova");
   await expect(leitor.getByText(/exclusiva dos administradores/)).toBeVisible();
   await leitor.goto("/orcamentos");
