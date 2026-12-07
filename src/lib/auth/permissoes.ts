@@ -30,9 +30,9 @@ export const DEPENDE_DE: Partial<Record<Permissao, Permissao>> = {
 /** Permissões exclusivas do administrador: seguem "Usuários e permissões" e não são marcadas à parte. */
 export const SO_ADMINISTRADOR: readonly Permissao[] = ["IMPORTACAO"];
 
-/** Se o conjunto dá a permissão (as exclusivas do administrador valem só com "Usuários e permissões", mesmo que marcadas antes da regra). */
+/** Se o conjunto dá a permissão. As exclusivas do administrador dependem só de "Usuários e permissões", seja o que for que esteja gravado para elas. */
 export function possuiPermissao(permissoes: readonly string[], p: Permissao): boolean {
-  if (SO_ADMINISTRADOR.includes(p) && !permissoes.includes("USUARIOS")) return false;
+  if (SO_ADMINISTRADOR.includes(p)) return permissoes.includes("USUARIOS");
   return permissoes.includes(p);
 }
 

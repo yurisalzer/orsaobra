@@ -63,7 +63,7 @@ describe("usuários e permissões", () => {
     expect(await substituirPermissoes(ex, joao, MODELOS[1].permissoes, admin)).not.toContain("IMPORTACAO");
     // marcada antes da regra, sem ser administrador: não vale
     expect(possuiPermissao(["CONSULTA", "IMPORTACAO"], "IMPORTACAO")).toBe(false);
-    expect(possuiPermissao(["IMPORTACAO", "USUARIOS"], "IMPORTACAO")).toBe(true);
+    expect(possuiPermissao(["USUARIOS"], "IMPORTACAO")).toBe(true);
   });
 
   it("desativar encerra as sessões; nova senha provisória funciona e desbloqueia", async () => {
