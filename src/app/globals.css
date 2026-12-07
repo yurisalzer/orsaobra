@@ -154,3 +154,32 @@ select option:disabled {
     color: #ffffff;
   }
 }
+
+/* tela de login: painel azul quadriculado e área de acesso em tom creme (escura no tema escuro) */
+.tela-login { font-family: var(--fonte-texto), var(--font-sans); }
+.login-titulo { font-family: var(--fonte-titulo), var(--font-sans); letter-spacing: -0.02em; }
+.login-mono { font-family: var(--fonte-mono), ui-monospace, monospace; }
+.login-grade {
+  background-color: #0f2f55; color: #fff;
+  background-image: linear-gradient(rgb(255 255 255 / 0.06) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+.login-acesso { background-color: #f7f5f0; color: #0f172a; }
+.login-suave { color: #5b6474; }
+.login-rotulo { color: #334155; }
+.login-linha { border-color: #e5e1d8; }
+.login-link { color: #0f2f55; }
+.login-campo { background: #fff; border-color: #cfd6e1; color: #0f172a; }
+.login-campo:focus { outline: 2px solid #f5a524; outline-offset: 0; border-color: #0f2f55; }
+.login-botao { background: #0f2f55; color: #fff; }
+.login-botao:hover { background: #174c87; }
+html[data-tema="escuro"] .login-acesso { background-color: #0b1220; color: #f1f5f9; }
+html[data-tema="escuro"] .login-suave { color: #9aa8bc; }
+html[data-tema="escuro"] .login-rotulo { color: #d3dbe6; }
+html[data-tema="escuro"] .login-linha { border-color: #263449; }
+html[data-tema="escuro"] .login-link { color: #8cbcf0; }
+html[data-tema="escuro"] .login-campo { background: #111c2e; border-color: #3a4a62; color: #f1f5f9; }
+html[data-tema="escuro"] .login-botao { background: #f5a524; color: #0f2f55; }
+html[data-tema="escuro"] .login-botao:hover { background: #f7b443; }
+/* o rodapé geral não aparece no login (o texto fica na área de acesso) */
+body:has(.tela-login) > footer { display: none; }
