@@ -41,7 +41,7 @@ const txt = (v: Celula | undefined) => (v === null || v === undefined ? null : S
 const norm = (v: Celula | undefined) => (txt(v) ?? "").normalize("NFC").toUpperCase();
 const nomeArq = (a: ArquivoEntrada) => a.nome.split(/[\\/]/).pop()!.normalize("NFC");
 
-interface Planilha { arquivo: ArquivoEntrada; nome: string; papel: Papel; regime: Reg | null; competencia: string; linhas: Celula[][]; orgao: "URBEL" | "SUDECAP" | null; rotuloMes?: string }
+interface Planilha { arquivo: ArquivoEntrada; nome: string; papel: Papel; regime: Reg | null; competencia: string; linhas: Celula[][]; orgao: "URBEL" | "SUDECAP" | null; rotuloMes?: string; rotulo?: string }
 
 async function lerXls(a: ArquivoEntrada): Promise<Celula[][] | null> {
   const XLSX = await import("xlsx");
@@ -81,7 +81,11 @@ async function classificar(a: ArquivoEntrada): Promise<Planilha | null> {
     // "RELATÓRIO DE COMPOSIÇÕES DE CONSTRUÇÃO" = SUDECAP; as CPUs do PTTS (código 71) são da URBEL
     const titulo0 = norm(l[0]?.[3]);
     const orgao = titulo0.startsWith("RELATÓRIO DE COMPOSIÇÕES") ? "SUDECAP" : l.slice(3, 40).some((x) => txt(x[0]) === "71") ? "URBEL" : null;
-    return { arquivo: a, nome: nomeArq(a), papel: "cpu", regime: null, competencia: `${m[2]}-${String(mes + 1).padStart(2, "0")}`, linhas: l, orgao, rotuloMes: txt(l[1]?.[4]) ?? undefined };
+    // SUDECAP: "...DE CONSTRUÇÃO" e "...DE CUSTO HORÁRIO" (equipamentos) são usados; "...DE CONSULTORIA" não
+    // (a tabela de preços de consultoria não é importada)
+    if (/DE CONSULTORIA$/.test(titulo0)) return null;
+    const rotulo = /CUSTO HOR[AÁ]RIO/.test(titulo0) ? "Composições de custo horário (equipamentos)" : undefined;
+    return { arquivo: a, nome: nomeArq(a), papel: "cpu", regime: null, competencia: `${m[2]}-${String(mes + 1).padStart(2, "0")}`, linhas: l, orgao, rotuloMes: txt(l[1]?.[4]) ?? undefined, rotulo };
   }
   return null;
 }
@@ -150,7 +154,7 @@ function criarAdaptador(o: Orgao): Adaptador {
           competencia,
           layout: o.layout,
           regimes: regimes.map((r) => ({ codigo: REGIME[r], nome: NOME_REGIME[r] })),
-          arquivos: ps.map((p) => ({ nome: p.nome, papel: `${NOME_PAPEL[p.papel]}${p.regime ? ` — ${NOME_REGIME[p.regime].toLowerCase()}` : ""}` })),
+          arquivos: ps.map((p) => ({ nome: p.nome, papel: `${p.rotulo ?? NOME_PAPEL[p.papel]}${p.regime ? ` — ${NOME_REGIME[p.regime].toLowerCase()}` : ""}` })),
           dataEmissao: null,
           observacoes: [
             "Preços sem BDI. Onerada = sem desoneração; desonerada = com desoneração.",
@@ -163,7 +167,7 @@ function criarAdaptador(o: Orgao): Adaptador {
               ? [`${NOME_PAPEL.cpu}: composição guardada como publicada (consumo por unidade, o mesmo nos dois regimes); componentes que não vêm nas tabelas enviadas ficam sem preço.`,
                  ...ps.filter((p) => p.papel === "cpu" && p.rotuloMes).map((p) => `${p.nome}: cabeçalho "${p.rotuloMes}".`)]
               : [`ATENÇÃO: sem a planilha de ${NOME_PAPEL.cpu.toLowerCase()}${o.arquivoCpu ? ` (${o.arquivoCpu})` : ""}: os serviços entram só com o preço publicado, sem composição analítica.`]),
-            ...(ignorados.length ? [`Planilhas não usadas: ${ignorados.join(", ")}.`] : []),
+            ...(ignorados.length ? [`Planilhas não usadas: ${ignorados.join(", ")}${ignorados.some((n) => /consultoria/i.test(n)) ? " (tabela e composições de consultoria não são importadas)" : ""}.`] : []),
           ],
         },
       };
@@ -201,12 +205,21 @@ function criarAdaptador(o: Orgao): Adaptador {
       const semPreco = new Set<string>();
       // serviços que têm composição no relatório (um componente pode ser composição definida mais adiante)
       const comCpu = new Set<string>();
+      // a mesma composição pode vir em mais de um relatório (ex.: construção e consultoria):
+      // idêntica entra uma vez; diferente é erro
+      const assinaturas = new Map<string, Map<string, string>>(); // arquivo → composição → componentes
       for (const p of ps.filter((x) => x.papel === "cpu")) {
+        const m = new Map<string, string>();
+        assinaturas.set(p.nome, m);
+        let atual: string | null = null;
         for (let i = 3; i < p.linhas.length; i++) {
-          const c0 = txt(p.linhas[i][0]);
-          if (c0 && RE_CODIGO.test(c0) && txt(p.linhas[i][7])) comCpu.add(c0);
+          const r = p.linhas[i];
+          const c0 = txt(r[0]);
+          if (c0) { atual = RE_CODIGO.test(c0) && txt(r[7]) ? c0 : null; if (atual) { comCpu.add(atual); m.set(atual, ""); } continue; }
+          if (atual && txt(r[1])) m.set(atual, `${m.get(atual)}${txt(r[1])}=${txt(r[9])};`);
         }
       }
+      const definidaEm = new Map<string, string>();
       for (const p of ps.filter((x) => x.papel === "cpu")) {
         let atual: string | null = null;
         let ordem = 0;
@@ -218,6 +231,15 @@ function criarAdaptador(o: Orgao): Adaptador {
             // linha do serviço (com unidade) ou título de grupo (sem unidade)
             atual = RE_CODIGO.test(c0) && txt(r[7]) ? c0 : null;
             ordem = 0;
+            const anterior = atual ? definidaEm.get(atual) : undefined;
+            if (atual && anterior) {
+              if (assinaturas.get(anterior)!.get(atual) !== assinaturas.get(p.nome)!.get(atual)) {
+                await emitir.ocorrencia({ ...base, regra: "COMPOSICAO_DIVERGENTE", severidade: "ERRO", mensagem: `Composição ${atual} publicada com componentes diferentes em ${anterior} e ${p.nome}.` });
+              }
+              atual = null; // já gravada (idêntica): não repete os componentes
+              continue;
+            }
+            if (atual) definidaEm.set(atual, p.nome);
             if (atual && !composicoes.has(atual)) {
               composicoes.add(atual);
               await emitir.item({ ...base, tipo: "COMPOSICAO", codigo: atual, descricao: txt(r[1]), unidade: txt(r[7]), grupo: null, prioridade: 30 });

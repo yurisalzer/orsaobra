@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { adaptadorSudecapXls, adaptadorUrbelXls } from "@/lib/importacao/adaptadores/pbh-xls";
 import { identificar } from "@/lib/importacao/processar";
+import * as XLSX from "xlsx";
+import { arquivoDeBytes } from "@/lib/importacao/leitores/arquivo";
 import { arquivo, coletor } from "./ajuda";
 
 // recorte das planilhas oficiais 07/2026 (scripts/gerar-fixtures-sudecap.mjs)
@@ -17,10 +19,12 @@ describe("adaptador SUDECAP-BH (tabelas 07/2026)", () => {
     if (!r?.ok) return;
     expect(r.identificacao.regimes.map((x) => x.codigo)).toEqual(["SEM_DESONERACAO", "COM_DESONERACAO"]);
     expect(r.identificacao.arquivos.map((a) => a.papel).sort()).toEqual([
-      "Composições de construção", "Tabela de construção — com desoneração (desonerada)", "Tabela de construção — sem desoneração (onerada)",
+      "Composições de construção", "Composições de custo horário (equipamentos)", "Tabela de construção — com desoneração (desonerada)", "Tabela de construção — sem desoneração (onerada)",
       "Tabela de insumos — com desoneração (desonerada)", "Tabela de insumos — sem desoneração (onerada)",
     ]);
     expect(r.identificacao.observacoes.join(" ")).toMatch(/cabeçalho "July\/2026 Desonerada"/);
+    // relatório de composições de consultoria: não usado (a tabela de consultoria não é importada)
+    expect(r.identificacao.observacoes).toContain("Planilhas não usadas: 2026.07-composicoes-consultoria.xls (tabela e composições de consultoria não são importadas).");
     expect(await adaptadorSudecapXls.identificar(sudecap(), { uf: "RJ" })).toMatchObject({ ok: false, motivo: expect.stringMatching(/UF MG/) });
     expect(await adaptadorSudecapXls.identificar(sudecap((n) => n.includes("composicoes")), { uf: "MG" })).toMatchObject({ ok: false, motivo: expect.stringMatching(/sozinhas/) });
     expect((await identificar(sudecap(), { uf: "MG", fonte: "SUDECAP" })).identificacao.fonte).toBe("SUDECAP");
@@ -34,7 +38,7 @@ describe("adaptador SUDECAP-BH (tabelas 07/2026)", () => {
     const c = coletor();
     await adaptadorSudecapXls.ler(arqs, r.identificacao, c.emissor);
     expect(c.componentes).toEqual([]);
-    expect(c.ocorrencias.find((o) => o.regra === "SEM_COMPOSICOES")).toMatchObject({ severidade: "AVISO", mensagem: expect.stringMatching(/^Sem a planilha de composições de construção .*: 10 serviço\(s\) entram só com o preço publicado, sem composição analítica\.$/) });
+    expect(c.ocorrencias.find((o) => o.regra === "SEM_COMPOSICOES")).toMatchObject({ severidade: "AVISO", mensagem: expect.stringMatching(/^Sem a planilha de composições de construção .*: \d+ serviço\(s\) entram só com o preço publicado, sem composição analítica\.$/) });
   });
 
   it("URBEL-BH e SUDECAP-BH são catálogos independentes: cada uma recusa as tabelas da outra", async () => {
@@ -62,5 +66,33 @@ describe("adaptador SUDECAP-BH (tabelas 07/2026)", () => {
     expect(c.itens.find((i) => i.codigo === "83.25.55")).toMatchObject({ tipo: "INSUMO", prioridade: 30, grupo: "Insumo não incluído nas tabelas SUDECAP-BH enviadas" });
     expect(c.ocorrencias.find((o) => o.regra === "COMPONENTES_SEM_PRECO")?.mensagem).toMatch(/^1 componente\(s\) das composições sem preço nas tabelas SUDECAP-BH enviadas, ex\.: 83\.25\.55/);
     expect(c.ocorrencias.filter((o) => o.severidade === "ERRO")).toEqual([]);
+    // custo horário de equipamento: composição do relatório de custo horário, preço da tabela de construção
+    expect(preco("50.05.10").length).toBe(2);
+    expect(c.componentes.filter((x) => x.composicao === "50.05.10").length).toBeGreaterThan(0);
+    // nada do relatório de consultoria
+    expect(c.itens.some((i) => i.codigo === "61.11.01")).toBe(false);
+  });
+
+  it("composição repetida em dois relatórios: idêntica entra uma vez; diferente é erro", async () => {
+    const original = fs.readFileSync(path.join(DIR, "2026.07-composicoes-construcao.xls"));
+    const copia = (mudar: boolean) => {
+      const wb = XLSX.read(original);
+      const l = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets.Sheet, { header: 1, raw: true, defval: null });
+      l[0][3] = "RELATÓRIO DE COMPOSIÇÕES DE CUSTO HORÁRIO";
+      if (mudar) l[l.findIndex((x) => x[1] === "55.10.75")][9] = 9.9999;
+      const out = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(out, XLSX.utils.aoa_to_sheet(l), "Sheet");
+      return arquivoDeBytes("copia-composicoes.xls", new Uint8Array(XLSX.write(out, { type: "array", bookType: "biff8" })));
+    };
+    for (const mudar of [false, true]) {
+      const arqs = [...sudecap(), copia(mudar)];
+      const r = await adaptadorSudecapXls.identificar(arqs, { uf: "MG" });
+      if (!r?.ok) throw new Error("não identificou");
+      const c = coletor();
+      await adaptadorSudecapXls.ler(arqs, r.identificacao, c.emissor);
+      expect(c.componentes.filter((x) => x.composicao === "01.01.13").length).toBe(17);
+      const erros = c.ocorrencias.filter((o) => o.severidade === "ERRO").map((o) => o.mensagem);
+      expect(erros).toEqual(mudar ? ["Composição 01.01.13 publicada com componentes diferentes em 2026.07-composicoes-construcao.xls e copia-composicoes.xls."] : []);
+    }
   });
 });

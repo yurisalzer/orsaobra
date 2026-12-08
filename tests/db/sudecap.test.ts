@@ -28,7 +28,7 @@ describe("SUDECAP-BH no banco", () => {
   it("importa e publica MG 07/2026 com as composições de construção", async () => {
     const b = await prisma.baseRevisao.findUniqueOrThrow({ where: { id: rev }, include: { base: { include: { fonte: true } } } });
     expect(b).toMatchObject({ status: "PUBLICADA", base: { uf: "MG", fonte: { codigo: "SUDECAP" } } });
-    expect(await prisma.preco.count({ where: { baseRevisaoId: rev } })).toBe(156); // 78 itens com preço × 2 regimes
+    expect(await prisma.preco.count({ where: { baseRevisaoId: rev } })).toBe(164); // 82 itens com preço × 2 regimes
   });
 
   it("consulta por código e por descrição; selo SUDECAP-BH", async () => {

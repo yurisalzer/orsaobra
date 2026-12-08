@@ -178,10 +178,12 @@ Planilhas XLS (BIFF) publicadas separadamente no site da Prefeitura (páginas "T
 | `2026.07-tabela-de-construcao-onerada.xls` / `-desonerada.xls` | "TABELA MENSAL DE PREÇO UNITÁRIO", "Onerada SEM BDI" / "Desonerada SEM BDI"; CÓDIGO, ORIGEM, DESCRICAO, UND, VALOR | serviços (composições) com preço por regime; inclui os custos horários de equipamentos (capítulo 50) |
 | `2026.07-tabela-de-insumos-onerada.xls` / `-desonerada.xls` | "TABELA MENSAL DE PREÇO DE INSUMOS", "ONERADA" / "DESONERADA" | insumos com preço por regime |
 | `2026.07-composicoes-construcao.xls` | "RELATÓRIO DE COMPOSIÇÕES DE CONSTRUÇÃO"; linha 2 "Tabel de Preços do Mês: July/2026 Desonerada" (mês em inglês); colunas CÓDIGO, CÓDIGO / DESCRIÇÃO, UND, CONSUMO | composições analíticas: consumo por unidade, guardado como publicado (sem regime) |
+| `2026.07-composicoes-custo-horario.xls` | "RELATÓRIO DE COMPOSIÇÕES DE CUSTO HORÁRIO", mesmo layout | composições dos custos horários de equipamentos (50.xx), cujo preço está na tabela de construção |
+| `2026.07-composicoes-consultoria.xls` e `2026.07_tabela_consultoria_onerada.xls` | consultoria | não usados |
 
 - Mesmo leitor da URBEL-BH (mesmo formato da PBH); o órgão de cada tabela vem da coluna ORIGEM (maioria das linhas) e o relatório de composições pelo título. Cada fonte recusa as tabelas da outra.
 - Componentes das composições que não constam das tabelas enviadas entram sem preço (em 07/2026: 71.30.07 e 73.45.17).
-- A tabela de consultoria não é usada.
+- A tabela e o relatório de composições de consultoria não são usados. Composição publicada em mais de um relatório: idêntica entra uma vez; diferente é erro (COMPOSICAO_DIVERGENTE).
 - Fixtures de teste: recorte das planilhas oficiais 07/2026 gerado por `scripts/gerar-fixtures-sudecap.mjs`.
 ## SIURB-SP (Secretaria de Infraestrutura Urbana e Obras — Prefeitura de São Paulo) — 07/2026
 

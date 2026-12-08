@@ -240,7 +240,7 @@ test("importa URBEL-BH (planilhas XLS), valida e publica; CPU do PTTS na consult
   await page.screenshot({ path: "test-results/urbel-composicao.png", fullPage: true });
 });
 
-test("importa SUDECAP-BH (planilhas XLS), valida e publica; composição na consulta; recusa tabelas da URBEL", async ({ page }) => {
+test("importa SUDECAP-BH (planilhas XLS, com os relatórios de custo horário e de consultoria), valida e publica; composição na consulta; recusa tabelas da URBEL", async ({ page }) => {
   page.on("dialog", (d) => d.accept());
   await entrar(page);
   const xls = (pasta: string) => fs.readdirSync(path.join(FIX, pasta)).map((n) => ({ name: n, mimeType: "application/vnd.ms-excel", buffer: fs.readFileSync(path.join(FIX, pasta, n)) }));
