@@ -255,7 +255,7 @@ function linhasSicro(a: AnaliticaSicro): LinhaSicro[] {
   out.push({ total: "Custo horário total de mão de obra", valor: t.maoDeObra ?? "0" });
   out.push({ total: "Custo horário total de execução", valor: t.execucaoHorario ?? "0" });
   out.push({ total: `Custo unitário de execução (÷ produção da equipe ${fmtQ(a.producao.quantidade)})`, valor: t.execucaoUnitario ?? "0" });
-  out.push({ total: `Custo do FIC (FIC ${a.fic ? formatarNumero(a.fic, Math.max(dec(a.fic).decimalPlaces(), 2)) : "—"})`, valor: t.fic ?? "0" });
+  out.push({ total: `Custo do FIC (FIC ${a.fic ? formatarNumero(a.fic, Math.max(dec(a.fic).decimalPlaces(), 2)) : "—"})`, valor: t.fic }); // "-" na publicação = não se aplica (não vira zero)
   out.push({ grupo: "C - Material" });
   for (const m of a.materiais) out.push({ codigo: m.codigo, descricao: m.descricao ?? "", tipo: "Material", unidade: m.unidade ?? "", quantidade: m.quantidade, preco: m.precoUnitario, custo: m.custo });
   out.push({ total: "Custo unitário total de material", valor: t.material ?? "0" });

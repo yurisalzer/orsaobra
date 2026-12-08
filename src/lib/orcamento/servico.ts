@@ -20,6 +20,7 @@ import { precificar, type ContextoPreco } from "../referencia/precificacao";
 import type { AnaliticaSicro } from "../importacao/adaptadores/sicro-xlsx";
 import { cabecalhoDaObra } from "../relatorios/cabecalhos";
 import { listarPerfis } from "./bdi";
+import { normalizarAnaliticaSicro } from "../referencia/analitica-sicro";
 
 export class ErroOrcamento extends Error {}
 
@@ -1058,7 +1059,7 @@ export async function montarAnaliticos(ex: Executor, revisaoId: string, itens: L
                         ORDER BY (rg.codigo IS NOT DISTINCT FROM x.regime) DESC LIMIT 1) p ON true`,
       [json(semVersao.map((it) => ({ chave: it.id, item: it.itemReferenciaId, base: it.baseRevisaoId, regime: it.regime })))],
     );
-    for (const l of linhas) sicro.set(l.chave, l.analitica);
+    for (const l of linhas) sicro.set(l.chave, normalizarAnaliticaSicro(l.analitica));
   }
   const precosPorCtx = new Map<string, Awaited<ReturnType<typeof precificar>>>();
   for (const [k, g] of grupos) precosPorCtx.set(k, await precificar(ex, [...g.ids], g.ctx));
