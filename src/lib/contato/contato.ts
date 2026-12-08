@@ -15,7 +15,7 @@ export const destinoContato = () => process.env.CONTATO_EMAIL?.trim() || DESTINO
 
 export const MODULOS_CONTATO = [
   "Orçamentos", "Importar orçamento", "Consulta de preços", "Composições próprias", "BDI", "Relatórios", "Cronograma",
-  "Cabeçalhos dos relatórios", "Importação de bases (EMOP, SINAPI, SICRO, SCO, SICOR-MG, URBEL-BH, SIURB-SP, DER-ES)", "Usuários e permissões", "Cadastro e acesso", "Outro",
+  "Cabeçalhos dos relatórios", "Importação de bases (EMOP, SINAPI, SICRO, SCO, SICOR-MG, URBEL-BH, SUDECAP-BH, SIURB-SP, DER-ES)", "Usuários e permissões", "Cadastro e acesso", "Outro",
 ] as const;
 
 const LIMITE_POR_HORA = 10;

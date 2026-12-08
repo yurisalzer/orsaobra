@@ -168,6 +168,21 @@ Pacote RAR mensal com planilhas XLS (BIFF), reconhecidas pelo conteúdo (os nome
 - Códigos `NN.NN.NN`; linhas sem unidade e sem valor são títulos (`NN` capítulo, `NN.NN` grupo).
 - Componentes das CPUs que não constam das tabelas do pacote entram sem preço.
 
+
+## SUDECAP-BH (SUDECAP/SMOBI, Belo Horizonte — catálogo independente da URBEL-BH) — 07/2026
+
+Planilhas XLS (BIFF) publicadas separadamente no site da Prefeitura (páginas "Tabela de Preços" e "Composição de Serviços" da SUDECAP), reconhecidas pelo conteúdo:
+
+| Planilha (ex. de nome) | Conteúdo | Uso |
+|---|---|---|
+| `2026.07-tabela-de-construcao-onerada.xls` / `-desonerada.xls` | "TABELA MENSAL DE PREÇO UNITÁRIO", "Onerada SEM BDI" / "Desonerada SEM BDI"; CÓDIGO, ORIGEM, DESCRICAO, UND, VALOR | serviços (composições) com preço por regime; inclui os custos horários de equipamentos (capítulo 50) |
+| `2026.07-tabela-de-insumos-onerada.xls` / `-desonerada.xls` | "TABELA MENSAL DE PREÇO DE INSUMOS", "ONERADA" / "DESONERADA" | insumos com preço por regime |
+| `2026.07-composicoes-construcao.xls` | "RELATÓRIO DE COMPOSIÇÕES DE CONSTRUÇÃO"; linha 2 "Tabel de Preços do Mês: July/2026 Desonerada" (mês em inglês); colunas CÓDIGO, CÓDIGO / DESCRIÇÃO, UND, CONSUMO | composições analíticas: consumo por unidade, guardado como publicado (sem regime) |
+
+- Mesmo leitor da URBEL-BH (mesmo formato da PBH); o órgão de cada tabela vem da coluna ORIGEM (maioria das linhas) e o relatório de composições pelo título. Cada fonte recusa as tabelas da outra.
+- Componentes das composições que não constam das tabelas enviadas entram sem preço (em 07/2026: 71.30.07 e 73.45.17).
+- A tabela de consultoria não é usada.
+- Fixtures de teste: recorte das planilhas oficiais 07/2026 gerado por `scripts/gerar-fixtures-sudecap.mjs`.
 ## SIURB-SP (Secretaria de Infraestrutura Urbana e Obras — Prefeitura de São Paulo) — 07/2026
 
 Pacote RAR (ex.: `siurb-sp_07-26.rar`) com planilhas XLS/XLSX reconhecidas pelo título da linha 2 (L1 "SECRETARIA DE INFRAESTRUTURA URBANA E OBRAS"; título com "SEM DESONERAÇÃO" ou "COM DESONERAÇÃO" e "DATA-BASE: JUL/2026"). O pacote de 07/2026 traz só o regime sem desoneração.

@@ -110,7 +110,7 @@ export default async function Inicio() {
         <h2 id="t-bases" className="mb-3 font-semibold">Bases vigentes</h2>
         {p.vigentes.length === 0 ? (
           <p className="text-sm text-slate-500">
-            Nenhuma base publicada ainda. Um administrador deve importar e publicar as bases SINAPI, EMOP-RJ, SICRO, SCO-Rio, SICOR-MG, URBEL-BH, SIURB-SP ou DER-ES em Importações.
+            Nenhuma base publicada ainda. Um administrador deve importar e publicar as bases SINAPI, EMOP-RJ, SICRO, SCO-Rio, SICOR-MG, URBEL-BH, SUDECAP-BH, SIURB-SP ou DER-ES em Importações.
           </p>
         ) : (
           <ul className="flex flex-wrap gap-2">

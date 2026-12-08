@@ -18,7 +18,7 @@ const FUNCOES = [
 const FONTES = [
   { nome: "SINAPI", cor: "bg-[#dbeafe] text-[#1e40af]" }, { nome: "EMOP-RJ", cor: "bg-[#d1fae5] text-[#065f46]" },
   { nome: "SICRO", cor: "bg-[#fef3c7] text-[#92400e]" }, { nome: "SCO-Rio", cor: "bg-[#fce7f3] text-[#9d174d]" },
-  { nome: "SICOR-MG", cor: "bg-[#ccfbf1] text-[#115e59]" }, { nome: "URBEL-BH", cor: "bg-[#ffedd5] text-[#c2410c]" },
+  { nome: "SICOR-MG", cor: "bg-[#ccfbf1] text-[#115e59]" }, { nome: "URBEL-BH", cor: "bg-[#ffedd5] text-[#c2410c]" }, { nome: "SUDECAP-BH", cor: "bg-[#fef9c3] text-[#854d0e]" },
   { nome: "SIURB-SP", cor: "bg-[#e0e7ff] text-[#3730a3]" }, { nome: "DER-ES", cor: "bg-[#ecfccb] text-[#3f6212]" },
 ];
 
@@ -41,7 +41,7 @@ export default function PaginaLogin() {
             Orçamentos de obras públicas com bases oficiais, do edital ao boletim de medição.
           </h1>
           <p className="mt-5 max-w-2xl text-[17px] leading-relaxed text-[#c8d3e3]">
-            Preços de 8 fontes de referência, composições analíticas, BDI, cronograma e relatórios prontos — com a origem de cada preço registrada.
+            Preços de 9 fontes de referência, composições analíticas, BDI, cronograma e relatórios prontos — com a origem de cada preço registrada.
           </p>
           <ul className="mt-10 grid max-w-3xl gap-x-7 gap-y-4 sm:grid-cols-2">
             {FUNCOES.map((f, i) => (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { adaptadorUrbelXls } from "@/lib/importacao/adaptadores/urbel-xls";
+import { adaptadorUrbelXls } from "@/lib/importacao/adaptadores/pbh-xls";
 import { identificar } from "@/lib/importacao/processar";
 import { arquivo, coletor } from "./ajuda";
 

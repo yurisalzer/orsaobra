@@ -13,7 +13,7 @@ interface Progresso { itens: number; precos: number; componentes: number; ocorre
 type Validacao = Extract<Awaited<ReturnType<typeof acaoValidar>>, { ok: true }>["dados"];
 
 /** UF de cada fonte: SICOR é de Minas Gerais; as demais, do Rio de Janeiro. */
-const UF_DA_FONTE = { SINAPI: "RJ", EMOP: "RJ", SICRO: "RJ", SCO: "RJ", SICOR: "MG", URBEL: "MG", SIURB: "SP", "DER-ES": "ES" } as const;
+const UF_DA_FONTE = { SINAPI: "RJ", EMOP: "RJ", SICRO: "RJ", SCO: "RJ", SICOR: "MG", URBEL: "MG", SUDECAP: "MG", SIURB: "SP", "DER-ES": "ES" } as const;
 
 const PASSOS = [
   "Fonte", "Arquivos", "Layout", "Competência", "Regimes", "Envio", "Validação", "Pré-visualização", "Confirmação e gravação", "Relatório",
@@ -28,7 +28,7 @@ const LIMITE_ARQUIVO = 200 * 1024 * 1024;
 
 export function Assistente() {
   const [fase, setFase] = useState<Fase>("fonte");
-  const [fonte, setFonte] = useState<"SINAPI" | "EMOP" | "SICRO" | "SCO" | "SICOR" | "URBEL" | "SIURB" | "DER-ES">("SINAPI");
+  const [fonte, setFonte] = useState<"SINAPI" | "EMOP" | "SICRO" | "SCO" | "SICOR" | "URBEL" | "SUDECAP" | "SIURB" | "DER-ES">("SINAPI");
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [ident, setIdent] = useState<Identificacao | null>(null);
   const [originais, setOriginais] = useState<Original[]>([]);
@@ -189,14 +189,14 @@ export function Assistente() {
       {fase === "fonte" && (
         <Cartao titulo="1. Fonte de referência">
           <div className="flex flex-wrap gap-4">
-            {(["SINAPI", "EMOP", "SICRO", "SCO", "SICOR", "URBEL", "SIURB", "DER-ES"] as const).map((f) => (
+            {(["SINAPI", "EMOP", "SICRO", "SCO", "SICOR", "URBEL", "SUDECAP", "SIURB", "DER-ES"] as const).map((f) => (
               <label key={f} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-3 ${fonte === f ? "border-marca-600 bg-marca-50" : "border-slate-200"}`}>
                 <input type="radio" name="fonte" checked={fonte === f} onChange={() => setFonte(f)} />
-                <span>{f === "SINAPI" ? "SINAPI (Caixa)" : f === "EMOP" ? "EMOP-RJ" : f === "SICRO" ? "SICRO (DNIT)" : f === "SCO" ? "SCO-Rio (Prefeitura/FGV)" : f === "SICOR" ? "SICOR-MG (DER-MG)" : f === "URBEL" ? "URBEL-BH (Belo Horizonte)" : f === "SIURB" ? "SIURB-SP (São Paulo)" : "DER-ES (Espírito Santo)"}</span>
+                <span>{f === "SINAPI" ? "SINAPI (Caixa)" : f === "EMOP" ? "EMOP-RJ" : f === "SICRO" ? "SICRO (DNIT)" : f === "SCO" ? "SCO-Rio (Prefeitura/FGV)" : f === "SICOR" ? "SICOR-MG (DER-MG)" : f === "URBEL" ? "URBEL-BH (Belo Horizonte)" : f === "SUDECAP" ? "SUDECAP-BH (Belo Horizonte)" : f === "SIURB" ? "SIURB-SP (São Paulo)" : "DER-ES (Espírito Santo)"}</span>
               </label>
             ))}
           </div>
-          <p className="mt-3 text-sm text-slate-500">UF: <strong>{UF_DA_FONTE[fonte]}</strong>{fonte === "SICOR" ? " (Minas Gerais; uma região do SICOR por importação)" : fonte === "URBEL" ? " (Belo Horizonte)" : fonte === "SIURB" ? " (São Paulo)" : fonte === "DER-ES" ? " (Espírito Santo)" : " (Rio de Janeiro)"}.</p>
+          <p className="mt-3 text-sm text-slate-500">UF: <strong>{UF_DA_FONTE[fonte]}</strong>{fonte === "SICOR" ? " (Minas Gerais; uma região do SICOR por importação)" : fonte === "URBEL" || fonte === "SUDECAP" ? " (Belo Horizonte)" : fonte === "SIURB" ? " (São Paulo)" : fonte === "DER-ES" ? " (Espírito Santo)" : " (Rio de Janeiro)"}.</p>
           <Botao onClick={() => setFase("arquivos")}>Continuar</Botao>
         </Cartao>
       )}
@@ -214,6 +214,8 @@ export function Assistente() {
                   ? "Envie o RAR do SIURB-SP (ex.: \"siurb-sp_07-26.rar\") ou as planilhas XLS/XLSX: custos unitários e composições de Edificações e de Infraestrutura, composições auxiliares, insumos, equipamentos e mão de obra. As planilhas são reconhecidas pelo título; BDI, encargos e critérios de medição não são usados."
                 : fonte === "URBEL"
                   ? "Envie o RAR mensal da URBEL-BH ou as planilhas XLS: tabelas de serviços e de insumos (onerada e desonerada), tabela do PTTS e CPUs do PTTS. As planilhas são reconhecidas pelo conteúdo."
+                : fonte === "SUDECAP"
+                  ? "Envie as planilhas XLS da SUDECAP-BH publicadas no site da Prefeitura (Tabela de Preços e Composição de Serviços): tabela de construção e tabela de insumos (onerada e desonerada) e o relatório de composições de construção (ex.: 2026.07-tabela-de-construcao-onerada.xls, 2026.07-composicoes-construcao.xls). As planilhas são reconhecidas pelo conteúdo; a tabela de consultoria não é usada."
                 : fonte === "SICOR"
                   ? "Envie o RAR do SICOR-MG (ex.: \"SICOR-MG 07-26.rar\") ou as planilhas da região: AAAAMM_REGIÃO_SEM_DESONERACAO_XLS_SERVICOS.xlsx e ..._XLS_COMPOSICAO.xlsx (e as COM_DESONERACAO, para os dois regimes). Os relatórios de insumos e os PDFs não são usados."
                 : fonte === "SCO"

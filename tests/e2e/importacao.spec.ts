@@ -25,7 +25,7 @@ async function entrar(page: Page) {
   await expect(page.getByRole("heading", { name: /^Olá, / })).toBeVisible();
 }
 
-const ROTULO = { SINAPI: "SINAPI (Caixa)", EMOP: "EMOP-RJ", SICRO: "SICRO (DNIT)", SCO: "SCO-Rio (Prefeitura/FGV)", SICOR: "SICOR-MG (DER-MG)", URBEL: "URBEL-BH (Belo Horizonte)", SIURB: "SIURB-SP (São Paulo)", "DER-ES": "DER-ES (Espírito Santo)" };
+const ROTULO = { SINAPI: "SINAPI (Caixa)", EMOP: "EMOP-RJ", SICRO: "SICRO (DNIT)", SCO: "SCO-Rio (Prefeitura/FGV)", SICOR: "SICOR-MG (DER-MG)", URBEL: "URBEL-BH (Belo Horizonte)", SUDECAP: "SUDECAP-BH (Belo Horizonte)", SIURB: "SIURB-SP (São Paulo)", "DER-ES": "DER-ES (Espírito Santo)" };
 
 type Arquivo = string | { name: string; mimeType: string; buffer: Buffer };
 
@@ -238,6 +238,46 @@ test("importa URBEL-BH (planilhas XLS), valida e publica; CPU do PTTS na consult
   await expect(page.getByText(/Composição analítica publicada pela fonte — URBEL-BH MG 07\/2026/)).toBeVisible();
   await expect(page.getByRole("cell", { name: "31.40.32" })).toBeVisible();
   await page.screenshot({ path: "test-results/urbel-composicao.png", fullPage: true });
+});
+
+test("importa SUDECAP-BH (planilhas XLS), valida e publica; composição na consulta; recusa tabelas da URBEL", async ({ page }) => {
+  page.on("dialog", (d) => d.accept());
+  await entrar(page);
+  const xls = (pasta: string) => fs.readdirSync(path.join(FIX, pasta)).map((n) => ({ name: n, mimeType: "application/vnd.ms-excel", buffer: fs.readFileSync(path.join(FIX, pasta, n)) }));
+  await page.goto("/importacao/nova");
+  await page.getByLabel(ROTULO.SUDECAP).check();
+  await expect(page.getByText(/UF: MG/)).toBeVisible();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  // tabelas da URBEL com a fonte SUDECAP-BH escolhida: recusadas
+  await page.getByLabel("Arquivos oficiais").setInputFiles(xls("urbel"));
+  await page.getByRole("button", { name: "Analisar arquivos" }).click();
+  await expect(page.getByText(/não da SUDECAP-BH/).first()).toBeVisible({ timeout: 60_000 });
+
+  await page.goto("/importacao/nova");
+  await page.getByLabel(ROTULO.SUDECAP).check();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByLabel("Arquivos oficiais").setInputFiles(xls("sudecap"));
+  await page.getByRole("button", { name: "Analisar arquivos" }).click();
+  await page.getByLabel("Confirmo que a competência é 07/2026").check({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Iniciar importação" }).click();
+  await expect(page.getByRole("heading", { name: "7. Resultado da validação" })).toBeVisible({ timeout: 120_000 });
+  await page.getByLabel(/Li e estou ciente/).check();
+  await page.getByRole("button", { name: "Confirmar importação" }).click();
+  await expect(page.getByRole("heading", { name: "10. Importação gravada" })).toBeVisible({ timeout: 120_000 });
+  await page.goto("/importacao");
+  const linha = page.getByRole("row", { name: /SUDECAP-BH\s+MG\s+07\/2026/ });
+  await linha.getByRole("button", { name: "Validar" }).click();
+  await expect(linha.getByText("Validada — aguardando publicação")).toBeVisible();
+  await linha.getByRole("button", { name: "Publicar" }).click();
+  await expect(linha.getByText("Publicada", { exact: true })).toBeVisible();
+
+  await page.goto("/consulta");
+  await page.getByLabel("Buscar").fill("01.01.13");
+  await page.getByRole("button", { name: "Buscar" }).click();
+  await page.getByRole("link", { name: "01.01.13" }).click();
+  await expect(page.getByText(/Composição analítica publicada pela fonte — SUDECAP-BH MG 07\/2026/)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "55.10.75" })).toBeVisible();
+  await page.screenshot({ path: "test-results/sudecap-composicao.png", fullPage: true });
 });
 
 test("importa SIURB-SP (planilhas por título), valida e publica; busca pelo código repetido entre cadernos", async ({ page }) => {

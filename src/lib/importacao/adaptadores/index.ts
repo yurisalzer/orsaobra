@@ -2,7 +2,7 @@ import type { Adaptador } from "../tipos";
 import { adaptadorEmopDbf } from "./emop-dbf";
 import { adaptadorScoXlsx } from "./sco-xlsx";
 import { adaptadorSicorXlsx } from "./sicor-xlsx";
-import { adaptadorUrbelXls } from "./urbel-xls";
+import { adaptadorSudecapXls, adaptadorUrbelXls } from "./pbh-xls";
 import { adaptadorSiurbXls } from "./siurb-xls";
 import { adaptadorDerEsXlsx } from "./deres-xlsx";
 import { adaptadorSicroXlsx } from "./sicro-xlsx";
@@ -13,7 +13,7 @@ import { adaptadorSinapiXlsx2025 } from "./sinapi-xlsx-2025";
  * adaptador (com nova versão) e adicione aqui — os antigos continuam
  * servindo para reimportar competências antigas.
  */
-export const ADAPTADORES: Adaptador[] = [adaptadorSinapiXlsx2025, adaptadorEmopDbf, adaptadorSicroXlsx, adaptadorScoXlsx, adaptadorSicorXlsx, adaptadorUrbelXls, adaptadorSiurbXls, adaptadorDerEsXlsx];
+export const ADAPTADORES: Adaptador[] = [adaptadorSinapiXlsx2025, adaptadorEmopDbf, adaptadorSicroXlsx, adaptadorScoXlsx, adaptadorSicorXlsx, adaptadorUrbelXls, adaptadorSudecapXls, adaptadorSiurbXls, adaptadorDerEsXlsx];
 
 export function adaptadorPorId(id: string): Adaptador | undefined {
   return ADAPTADORES.find((a) => a.id === id);
