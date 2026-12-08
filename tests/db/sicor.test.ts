@@ -10,6 +10,7 @@ import { opcaoComposicoesAnteriores } from "@/lib/importacao/servico";
 import { arquivo } from "../importacao/ajuda";
 import { prisma } from "./ajuda";
 import { carregarAmostras, importarPublicar } from "./carga";
+import { listarBases } from "@/lib/importacao/consultas";
 
 const DIR = path.join(__dirname, "../fixtures/sicor");
 let ex: Executor;
@@ -27,6 +28,8 @@ afterAll(async () => { await ex.encerrar?.(); await prisma.$disconnect(); });
 
 describe("SICOR-MG no banco", () => {
   it("importa e publica: MG 07/2026, dois regimes", async () => {
+    // a lista de bases conta as composições publicadas no formato SICRO (equipe/hora)
+    expect((await listarBases(ex)).find((b) => b.revisao_id === rev)!.composicoes).toBeGreaterThan(0);
     const b = await prisma.baseRevisao.findUniqueOrThrow({ where: { id: rev }, include: { base: { include: { fonte: true } } } });
     expect(b).toMatchObject({ status: "PUBLICADA", base: { uf: "MG", fonte: { codigo: "SICOR" } } });
     expect(b.base.competencia.toISOString().slice(0, 7)).toBe("2026-07");

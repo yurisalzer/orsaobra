@@ -7,6 +7,7 @@ import { montarRelatorio } from "@/lib/relatorios/montar";
 import { arquivo, SICRO_XLSX } from "../importacao/ajuda";
 import { prisma } from "./ajuda";
 import { carregarAmostras, importarPublicar } from "./carga";
+import { listarBases } from "@/lib/importacao/consultas";
 
 let ex: Executor;
 let u: string;
@@ -26,6 +27,8 @@ afterAll(async () => { await ex.encerrar?.(); await prisma.$disconnect(); });
 
 describe("SICRO no banco", () => {
   it("importa e publica: competência 07/2026, regimes e preços", async () => {
+    // a lista de bases conta as composições publicadas no formato SICRO (equipe/hora)
+    expect((await listarBases(ex)).find((b) => b.revisao_id === rev.SICRO)!.composicoes).toBeGreaterThan(0);
     const b = await prisma.baseRevisao.findUniqueOrThrow({ where: { id: rev.SICRO }, include: { base: { include: { fonte: true } } } });
     expect(b.status).toBe("PUBLICADA");
     expect(b.base.fonte.codigo).toBe("SICRO");

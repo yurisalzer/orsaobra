@@ -19,7 +19,12 @@ export function listarBases(ex: Executor) {
     `SELECT r.id AS revisao_id, f.codigo AS fonte, b.uf, to_char(b.competencia, 'MM/YYYY') AS competencia, r.numero, r.status::text, r.motivo,
             to_char(r.publicada_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI') AS publicada_em,
             (SELECT count(*)::int FROM preco p WHERE p.base_revisao_id = r.id) AS precos,
-            (SELECT count(*)::int FROM base_composicao c WHERE c.base_revisao_id = r.id) AS composicoes,
+            -- composições com coeficientes por unidade + as publicadas no formato SICRO
+            -- (equipe/hora: SICRO, SICOR-MG, DER-ES), guardadas junto ao preço do serviço
+            (SELECT count(*)::int FROM base_composicao c WHERE c.base_revisao_id = r.id)
+              + (SELECT count(DISTINCT p.item_id)::int FROM preco p
+                  WHERE p.base_revisao_id = r.id AND p.atributos ? 'analitica_sicro'
+                    AND NOT EXISTS (SELECT 1 FROM base_composicao c WHERE c.base_revisao_id = r.id AND c.item_id = p.item_id)) AS composicoes,
             (SELECT count(*)::int FROM importacao i WHERE i.base_revisao_id = r.id AND i.status = 'CONFIRMADA') AS importacoes_confirmadas
        FROM base_revisao r JOIN base_mensal b ON b.id = r.base_id JOIN fonte f ON f.id = b.fonte_id
       WHERE r.status <> 'DESCARTADA'
