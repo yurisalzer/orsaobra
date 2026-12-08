@@ -26,6 +26,17 @@ describe("adaptador SUDECAP-BH (tabelas 07/2026)", () => {
     expect((await identificar(sudecap(), { uf: "MG", fonte: "SUDECAP" })).identificacao.fonte).toBe("SUDECAP");
   });
 
+  it("sem o relatório de composições: aviso na identificação e na leitura (serviços sem composição analítica)", async () => {
+    const arqs = sudecap((n) => !n.includes("composicoes"));
+    const r = await adaptadorSudecapXls.identificar(arqs, { uf: "MG" });
+    if (!r?.ok) throw new Error("não identificou");
+    expect(r.identificacao.observacoes.join(" ")).toMatch(/ATENÇÃO: sem a planilha de composições de construção \(ex\.: 2026\.07-composicoes-construcao\.xls/);
+    const c = coletor();
+    await adaptadorSudecapXls.ler(arqs, r.identificacao, c.emissor);
+    expect(c.componentes).toEqual([]);
+    expect(c.ocorrencias.find((o) => o.regra === "SEM_COMPOSICOES")).toMatchObject({ severidade: "AVISO", mensagem: expect.stringMatching(/^Sem a planilha de composições de construção .*: 10 serviço\(s\) entram só com o preço publicado, sem composição analítica\.$/) });
+  });
+
   it("URBEL-BH e SUDECAP-BH são catálogos independentes: cada uma recusa as tabelas da outra", async () => {
     expect(await adaptadorUrbelXls.identificar(sudecap(), { uf: "MG" })).toMatchObject({ ok: false, motivo: expect.stringMatching(/é tabela da SUDECAP \(SUDECAP-BH\), não da URBEL-BH/) });
     expect(await adaptadorSudecapXls.identificar(urbel(), { uf: "MG" })).toMatchObject({ ok: false, motivo: expect.stringMatching(/é tabela da URBEL \(URBEL-BH\), não da SUDECAP-BH/) });

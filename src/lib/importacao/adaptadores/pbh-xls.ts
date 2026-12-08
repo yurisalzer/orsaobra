@@ -138,6 +138,8 @@ function criarAdaptador(o: Orgao): Adaptador {
       if (dup) return { ok: false, motivo: `Duas planilhas de ${NOME_PAPEL[dup.papel].toLowerCase()} ${NOME_REGIME[dup.regime!].toLowerCase()}: envie só uma de cada.` };
       const tem = (papel: Papel, r: Reg) => ps.some((p) => p.papel === papel && p.regime === r);
       const competencia = [...comps][0];
+      const usados = new Set(ps.map((p) => p.nome));
+      const ignorados = arquivos.map(nomeArq).filter((n) => /\.xlsx?$/i.test(n) && !usados.has(n));
       return {
         ok: true,
         identificacao: {
@@ -160,7 +162,8 @@ function criarAdaptador(o: Orgao): Adaptador {
             ...(ps.some((p) => p.papel === "cpu")
               ? [`${NOME_PAPEL.cpu}: composição guardada como publicada (consumo por unidade, o mesmo nos dois regimes); componentes que não vêm nas tabelas enviadas ficam sem preço.`,
                  ...ps.filter((p) => p.papel === "cpu" && p.rotuloMes).map((p) => `${p.nome}: cabeçalho "${p.rotuloMes}".`)]
-              : [`Sem a planilha de ${NOME_PAPEL.cpu.toLowerCase()}: os serviços entram só com o preço publicado.`]),
+              : [`ATENÇÃO: sem a planilha de ${NOME_PAPEL.cpu.toLowerCase()}${o.arquivoCpu ? ` (${o.arquivoCpu})` : ""}: os serviços entram só com o preço publicado, sem composição analítica.`]),
+            ...(ignorados.length ? [`Planilhas não usadas: ${ignorados.join(", ")}.`] : []),
           ],
         },
       };
@@ -244,6 +247,12 @@ function criarAdaptador(o: Orgao): Adaptador {
           });
         }
       }
+      if (!ps.some((x) => x.papel === "cpu")) {
+        await emitir.ocorrencia({
+          regra: "SEM_COMPOSICOES", severidade: "AVISO",
+          mensagem: `Sem a planilha de ${NOME_PAPEL.cpu.toLowerCase()}${o.arquivoCpu ? ` (${o.arquivoCpu})` : ""}: ${composicoes.size} serviço(s) entram só com o preço publicado, sem composição analítica.`,
+        });
+      }
       if (semPreco.size) {
         await emitir.ocorrencia({
           arquivo: ps.find((x) => x.papel === "cpu")?.nome, regra: "COMPONENTES_SEM_PRECO", severidade: "AVISO",
@@ -257,6 +266,8 @@ function criarAdaptador(o: Orgao): Adaptador {
 
 interface Orgao {
   id: string; versao: string; fonte: "URBEL" | "SUDECAP"; orgao: "URBEL" | "SUDECAP"; nome: string; descricao: string; layout: string;
+  /** Como o órgão publica o arquivo de composições (para a mensagem quando ele falta). */
+  arquivoCpu?: string;
   papeis: Record<Papel, string>;
 }
 
@@ -279,5 +290,6 @@ export const adaptadorSudecapXls = criarAdaptador({
   nome: "SUDECAP-BH",
   descricao: "SUDECAP-BH (Belo Horizonte) — tabelas XLS de construção, insumos e composições",
   layout: "SUDECAP-BH — Belo Horizonte: tabelas XLS de construção (serviços) e de insumos, e relatório de composições de construção",
+  arquivoCpu: "ex.: 2026.07-composicoes-construcao.xls, publicado na página \"Composição de Serviços\" da SUDECAP",
   papeis: { servicos: "Tabela de construção", ptts: "Tabela do PTTS (trabalho social)", insumos: "Tabela de insumos", cpu: "Composições de construção" },
 });

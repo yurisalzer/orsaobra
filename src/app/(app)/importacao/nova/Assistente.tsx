@@ -215,7 +215,7 @@ export function Assistente() {
                 : fonte === "URBEL"
                   ? "Envie o RAR mensal da URBEL-BH ou as planilhas XLS: tabelas de serviços e de insumos (onerada e desonerada), tabela do PTTS e CPUs do PTTS. As planilhas são reconhecidas pelo conteúdo."
                 : fonte === "SUDECAP"
-                  ? "Envie as planilhas XLS da SUDECAP-BH publicadas no site da Prefeitura (Tabela de Preços e Composição de Serviços): tabela de construção e tabela de insumos (onerada e desonerada) e o relatório de composições de construção (ex.: 2026.07-tabela-de-construcao-onerada.xls, 2026.07-composicoes-construcao.xls). As planilhas são reconhecidas pelo conteúdo; a tabela de consultoria não é usada."
+                  ? "Envie as planilhas XLS da SUDECAP-BH publicadas no site da Prefeitura: da página \"Tabela de Preços\", a tabela de construção e a tabela de insumos (onerada e desonerada); e da página \"Composição de Serviços\", o relatório de composições de construção (ex.: 2026.07-composicoes-construcao.xls) — sem ele, os serviços entram sem composição analítica. As planilhas são reconhecidas pelo conteúdo; a tabela de consultoria não é usada."
                 : fonte === "SICOR"
                   ? "Envie o RAR do SICOR-MG (ex.: \"SICOR-MG 07-26.rar\") ou as planilhas da região: AAAAMM_REGIÃO_SEM_DESONERACAO_XLS_SERVICOS.xlsx e ..._XLS_COMPOSICAO.xlsx (e as COM_DESONERACAO, para os dois regimes). Os relatórios de insumos e os PDFs não são usados."
                 : fonte === "SCO"
