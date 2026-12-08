@@ -1,3 +1,4 @@
+import { nomeFonte } from "@/lib/referencia/fontes";
 import type { Executor } from "../banco/executor";
 
 export interface BaseDisponivel {
@@ -14,7 +15,7 @@ export interface BaseDisponivel {
 
 export function rotuloBase(b: Pick<BaseDisponivel, "fonte" | "uf" | "competencia" | "numero" | "publicada">) {
   const [a, m] = b.competencia.split("-");
-  return `${b.fonte} ${b.uf} ${m}/${a}${b.numero ? ` (retificação ${b.numero})` : ""}${b.publicada ? "" : " — NÃO PUBLICADA"}`;
+  return `${nomeFonte(b.fonte)} ${b.uf} ${m}/${a}${b.numero ? ` (retificação ${b.numero})` : ""}${b.publicada ? "" : " — NÃO PUBLICADA"}`;
 }
 
 /**

@@ -18,7 +18,7 @@ const FUNCOES = [
 const FONTES = [
   { nome: "SINAPI", cor: "bg-[#dbeafe] text-[#1e40af]" }, { nome: "EMOP-RJ", cor: "bg-[#d1fae5] text-[#065f46]" },
   { nome: "SICRO", cor: "bg-[#fef3c7] text-[#92400e]" }, { nome: "SCO-Rio", cor: "bg-[#fce7f3] text-[#9d174d]" },
-  { nome: "SICOR-MG", cor: "bg-[#ccfbf1] text-[#115e59]" }, { nome: "URBEL/SUDECAP", cor: "bg-[#ffedd5] text-[#c2410c]" },
+  { nome: "SICOR-MG", cor: "bg-[#ccfbf1] text-[#115e59]" }, { nome: "URBEL-BH", cor: "bg-[#ffedd5] text-[#c2410c]" },
   { nome: "SIURB-SP", cor: "bg-[#e0e7ff] text-[#3730a3]" }, { nome: "DER-ES", cor: "bg-[#ecfccb] text-[#3f6212]" },
 ];
 

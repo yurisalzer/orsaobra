@@ -1,3 +1,5 @@
+import { nomeFonte } from "@/lib/referencia/fontes";
+
 /**
  * Busca de insumos e composições no topo de todas as páginas: leva à Consulta
  * de preços (todas as bases publicadas ou só a escolhida).
@@ -12,7 +14,7 @@ export function BuscaTopo({ fontes }: { fontes: { codigo: string; nome: string }
       <select name="fonte" aria-label="Base da pesquisa rápida" defaultValue=""
         className="hidden w-40 flex-none truncate border-l border-slate-200 bg-transparent px-2 text-sm text-slate-600 outline-none sm:block">
         <option value="">Todas as bases</option>
-        {fontes.map((f) => <option key={f.codigo} value={f.codigo}>{f.nome.split(" — ")[0]}</option>)}
+        {fontes.map((f) => <option key={f.codigo} value={f.codigo}>{f.codigo === nomeFonte(f.codigo) ? f.nome.split(" — ")[0] : nomeFonte(f.codigo)}</option>)}
       </select>
       <button type="submit" className="flex-none rounded-md bg-marca-600 px-3 py-1.5 text-sm font-medium text-white hover:opacity-90">Pesquisar</button>
     </form>

@@ -8,6 +8,7 @@
  *  - Toda folha traz obra, orçamento, revisão, bases (fonte, competência,
  *    retificação, regime), data de referência e dados de emissão.
  */
+import { nomeFonte } from "@/lib/referencia/fontes";
 import type { Executor } from "../banco/executor";
 import { calcularBdi, somasBdi } from "../calculo/bdi";
 import { calcularBdiPorFormula } from "../calculo/formula-bdi";
@@ -105,7 +106,7 @@ async function contexto(ex: Executor, revisaoId: string, o: OpcoesRelatorio, tip
     par("Local", local),
     par("Descrição", obra.descricao),
     [
-      ...par("Bases de referência", estado.basesPadrao.map((b) => `${b.fonte} RJ ${competencia(b.competencia)}${b.numeroBase > 0 ? ` (retificação ${b.numeroBase})` : ""} — ${b.regimeNome ?? "preço único"}`).join("; ") || "—"),
+      ...par("Bases de referência", estado.basesPadrao.map((b) => `${nomeFonte(b.fonte)} RJ ${competencia(b.competencia)}${b.numeroBase > 0 ? ` (retificação ${b.numeroBase})` : ""} — ${b.regimeNome ?? "preço único"}`).join("; ") || "—"),
       ...par(bdis.length > 1 ? "BDIs" : "BDI", `${bdis.join("; ")} · preços ${r.arredondamento === "TRUNCAR" ? "truncados" : "arredondados"} a 2 casas`),
     ],
     [
@@ -146,7 +147,7 @@ function etapasEmOrdem(e: EstadoRevisao) {
 const itensDaEtapa = (e: EstadoRevisao, etapaId: string) => e.itens.filter((i) => i.etapaId === etapaId).sort((a, b) => a.ordem - b.ordem);
 const estiloEtapa = (nivel: number) => (nivel === 0 ? "grupo1" : nivel === 1 ? "grupo2" : "grupo3") as Linha["estilo"];
 /** Rótulo da fonte nos relatórios. */
-const rotuloFonte = (f: string) => (f === "PROPRIA" ? "Próprio" : f === "INFORMADO" ? "Informado" : f);
+const rotuloFonte = (f: string) => (f === "PROPRIA" ? "Próprio" : f === "INFORMADO" ? "Informado" : nomeFonte(f));
 /** Quem publica a composição no formato SICRO (equipe/hora, FIC, transporte). */
 const publicador = (f: string) => (f === "SICOR" ? "DER-MG (SICOR-MG)" : f === "DER-ES" ? "DER-ES" : "DNIT (SICRO)");
 const referenciaDoItem = (it: LinhaItem) => it.referenciaPreco ?? (it.fonte === "PROPRIA" ? "Próprio" : "—");
@@ -559,7 +560,7 @@ async function comparativo(c: Contexto, outra: string | null | undefined): Promi
     estilo: l.situacao === "IGUAL" ? undefined : "destaque",
   }));
   linhas.push({ celulas: [span("TOTAL", 8), cmp.a.total, span("", 2), cmp.b.total, cmp.diferencaTotal], estilo: "total" });
-  const bases = (x: typeof cmp.a) => x.bases.map((bb) => `${bb.fonte} ${competencia(bb.competencia)}${bb.numeroBase ? ` ret.${bb.numeroBase}` : ""} (${bb.regimeNome})`).join("; ");
+  const bases = (x: typeof cmp.a) => x.bases.map((bb) => `${nomeFonte(bb.fonte)} ${competencia(bb.competencia)}${bb.numeroBase ? ` ret.${bb.numeroBase}` : ""} (${bb.regimeNome})`).join("; ");
   const variacao = dec(cmp.a.total).isZero() ? null : dec(cmp.diferencaTotal).div(cmp.a.total).times(100);
   return documento(c, "comparativo", "paisagem", [
     {

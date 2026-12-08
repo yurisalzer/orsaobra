@@ -8,7 +8,7 @@ import { arquivo, coletor } from "./ajuda";
 const DIR = path.join(__dirname, "../fixtures/urbel");
 const urbel = (filtro: (n: string) => boolean = () => true) => fs.readdirSync(DIR).filter((n) => n.endsWith(".xls") && filtro(n)).sort().map((n) => arquivo(path.join(DIR, n)));
 
-describe("adaptador URBEL/SUDECAP (pacote real 07/2026)", () => {
+describe("adaptador URBEL-BH (pacote real 07/2026)", () => {
   it("reconhece as planilhas pelo conteúdo; competência, regimes e UF MG", async () => {
     const r = await adaptadorUrbelXls.identificar(urbel(), { uf: "MG" });
     expect(r).toMatchObject({ ok: true, identificacao: { fonte: "URBEL", uf: "MG", competencia: "2026-07" } });
@@ -33,7 +33,7 @@ describe("adaptador URBEL/SUDECAP (pacote real 07/2026)", () => {
     expect(preco("31.40.32")).toEqual(["COM_DESONERACAO=74.91", "SEM_DESONERACAO=74.91"]);
     expect(preco("71.01.02")).toEqual(["SEM_DESONERACAO=760.12"]);
     expect(c.itens.find((i) => i.codigo === "01.31.05")).toMatchObject({ tipo: "COMPOSICAO", unidade: "M", grupo: "01.31 PASSAGENS E GUARDA CORPO MADEIRA", atributos: { "capítulo": "01 INSTALAÇÃO DA OBRA", origem: "URBEL" } });
-    // CPU do PTTS: consumo por unidade, componente da tabela geral da SUDECAP sem preço
+    // CPU do PTTS: consumo por unidade, componente fora do pacote sem preço
     const comp = c.componentes.filter((x) => x.composicao === "71.01.02").map((x) => [x.componenteCodigo, x.coeficiente]);
     expect(comp).toEqual([["31.40.32", "8"], ["54.40.06", "0.0455"], ["68.01.25", "6"]]);
     expect(c.itens.find((i) => i.codigo === "68.01.25")).toMatchObject({ tipo: "INSUMO", prioridade: 30, descricao: "GASOLINA COMUM" });

@@ -8,6 +8,7 @@
  * edita cada seção, e o documento (DOCX ou PDF) é gerado no navegador.
  * Nenhum valor é inventado: quantidades, preços e percentuais vêm da revisão.
  */
+import { nomeFonte } from "@/lib/referencia/fontes";
 import type { Executor } from "@/lib/banco/executor";
 import { dec, formatarNumero, type Dec } from "@/lib/calculo/decimal";
 import { comandoAuditoria } from "@/lib/auditoria";
@@ -97,7 +98,7 @@ function rotuloItens(itens: LinhaItem[]): string {
   return itens.length === 1 ? `Item ${itens[0].numero}` : `Itens ${lista(itens.map((i) => i.numero))}`;
 }
 
-const fonteItem = (i: LinhaItem) => (i.fonte === "PROPRIA" ? "composição própria" : i.fonte === "INFORMADO" ? "preço informado" : `${i.fonte} ${i.codigo}`);
+const fonteItem = (i: LinhaItem) => (i.fonte === "PROPRIA" ? "composição própria" : i.fonte === "INFORMADO" ? "preço informado" : `${nomeFonte(i.fonte)} ${i.codigo}`);
 
 // ---------------------------------------------------------------------------
 // Situação: só revisão fechada e com cronograma completo
@@ -153,7 +154,7 @@ export async function sugerirMemorial(ex: Executor, revisaoId: string, agora = n
   const normas = [...new Set(usadas.flatMap((c) => c.normas))];
   const nrs = [...new Set(["NR-1", "NR-6", "NR-18", ...usadas.flatMap((c) => c.nrs)])].sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)));
   const legislacao = [...new Set(usadas.flatMap((c) => c.legislacao))];
-  const bases = e.basesPadrao.map((b) => `${b.fonte} RJ ${competencia(b.competencia)}${b.regimeNome ? ` (${b.regimeNome})` : ""}`);
+  const bases = e.basesPadrao.map((b) => `${nomeFonte(b.fonte)} RJ ${competencia(b.competencia)}${b.regimeNome ? ` (${b.regimeNome})` : ""}`);
   const temResiduos = usadas.some((c) => c.legislacao.some((l) => l.includes("CONAMA")));
   const secoes: SecaoMemorial[] = [];
   const add = (nivel: SecaoMemorial["nivel"], titulo: string, paragrafos: string[], destaque = false) =>

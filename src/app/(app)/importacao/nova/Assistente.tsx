@@ -1,5 +1,6 @@
 "use client";
 
+import { nomeFonte } from "@/lib/referencia/fontes";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Identificacao } from "@/lib/importacao/tipos";
@@ -191,7 +192,7 @@ export function Assistente() {
             {(["SINAPI", "EMOP", "SICRO", "SCO", "SICOR", "URBEL", "SIURB", "DER-ES"] as const).map((f) => (
               <label key={f} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-3 ${fonte === f ? "border-marca-600 bg-marca-50" : "border-slate-200"}`}>
                 <input type="radio" name="fonte" checked={fonte === f} onChange={() => setFonte(f)} />
-                <span>{f === "SINAPI" ? "SINAPI (Caixa)" : f === "EMOP" ? "EMOP-RJ" : f === "SICRO" ? "SICRO (DNIT)" : f === "SCO" ? "SCO-Rio (Prefeitura/FGV)" : f === "SICOR" ? "SICOR-MG (DER-MG)" : f === "URBEL" ? "URBEL/SUDECAP (Belo Horizonte)" : f === "SIURB" ? "SIURB-SP (São Paulo)" : "DER-ES (Espírito Santo)"}</span>
+                <span>{f === "SINAPI" ? "SINAPI (Caixa)" : f === "EMOP" ? "EMOP-RJ" : f === "SICRO" ? "SICRO (DNIT)" : f === "SCO" ? "SCO-Rio (Prefeitura/FGV)" : f === "SICOR" ? "SICOR-MG (DER-MG)" : f === "URBEL" ? "URBEL-BH (Belo Horizonte)" : f === "SIURB" ? "SIURB-SP (São Paulo)" : "DER-ES (Espírito Santo)"}</span>
               </label>
             ))}
           </div>
@@ -212,7 +213,7 @@ export function Assistente() {
                 : fonte === "SIURB"
                   ? "Envie o RAR do SIURB-SP (ex.: \"siurb-sp_07-26.rar\") ou as planilhas XLS/XLSX: custos unitários e composições de Edificações e de Infraestrutura, composições auxiliares, insumos, equipamentos e mão de obra. As planilhas são reconhecidas pelo título; BDI, encargos e critérios de medição não são usados."
                 : fonte === "URBEL"
-                  ? "Envie o RAR da URBEL/SUDECAP (ex.: \"URBEL-SUDECAP_07-2026.rar\") ou as planilhas XLS: tabelas de serviços e de insumos (onerada e desonerada), tabela do PTTS e CPUs do PTTS. As planilhas são reconhecidas pelo conteúdo."
+                  ? "Envie o RAR mensal da URBEL-BH ou as planilhas XLS: tabelas de serviços e de insumos (onerada e desonerada), tabela do PTTS e CPUs do PTTS. As planilhas são reconhecidas pelo conteúdo."
                 : fonte === "SICOR"
                   ? "Envie o RAR do SICOR-MG (ex.: \"SICOR-MG 07-26.rar\") ou as planilhas da região: AAAAMM_REGIÃO_SEM_DESONERACAO_XLS_SERVICOS.xlsx e ..._XLS_COMPOSICAO.xlsx (e as COM_DESONERACAO, para os dois regimes). Os relatórios de insumos e os PDFs não são usados."
                 : fonte === "SCO"
@@ -244,7 +245,7 @@ export function Assistente() {
         <Cartao titulo="3–5. Layout, competência e regimes identificados">
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[12rem_1fr]">
             <dt className="text-slate-500">Layout</dt><dd>{ident.layout} <span className="text-slate-400">(importador {ident.adaptador} v{ident.versao})</span></dd>
-            <dt className="text-slate-500">Fonte / UF</dt><dd>{ident.fonte} — {ident.uf}</dd>
+            <dt className="text-slate-500">Fonte / UF</dt><dd>{nomeFonte(ident.fonte)} — {ident.uf}</dd>
             <dt className="text-slate-500">Competência (lida do arquivo)</dt><dd className="font-semibold">{fmtComp(ident.competencia)}</dd>
             {ident.dataEmissao && (<><dt className="text-slate-500">Data no arquivo</dt><dd>{ident.dataEmissao}</dd></>)}
             <dt className="text-slate-500">Arquivos usados</dt>

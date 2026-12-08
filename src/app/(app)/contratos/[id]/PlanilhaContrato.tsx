@@ -1,5 +1,6 @@
 "use client";
 
+import { nomeFonte } from "@/lib/referencia/fontes";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useState, useTransition } from "react";
@@ -179,7 +180,7 @@ export function PlanilhaContrato({ estado, podeEditar, podeGerenciar, podeCompar
                   return (
                     <tr key={it.id} className="border-t border-slate-100 align-top">
                       <td className="px-2 py-1">{it.numero ?? it.ordem}</td>
-                      <td className="whitespace-nowrap font-mono text-xs">{it.fonte && c.origem === "ORCAMENTO" ? `${it.fonte} ` : ""}{it.codigo ?? "—"}</td>
+                      <td className="whitespace-nowrap font-mono text-xs">{it.fonte && c.origem === "ORCAMENTO" ? `${nomeFonte(it.fonte)} ` : ""}{it.codigo ?? "—"}</td>
                       <td className="max-w-xl py-1">
                         {it.descricao}
                         {it.memoriaQuantitativo && <span className="block text-xs text-slate-500">Memória: {it.memoriaQuantitativo}</span>}

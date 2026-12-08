@@ -1,6 +1,6 @@
 /**
- * Adaptador URBEL / SUDECAP (Prefeitura de Belo Horizonte) — planilhas XLS
- * mensais da URBEL. Layout verificado no pacote 07/2026 (ver docs/LAYOUTS.md).
+ * Adaptador URBEL-BH (URBEL, Belo Horizonte; catálogo próprio, independente da
+ * SUDECAP) — planilhas XLS mensais. Layout verificado no pacote 07/2026 (ver docs/LAYOUTS.md).
  *
  * Arquivos (reconhecidos pelo conteúdo, não pelo nome):
  *  - "TABELA MENSAL DE PREÇO UNITÁRIO" — serviços, "Onerada SEM BDI" e
@@ -15,7 +15,7 @@
  *  - Onerada = "sem desoneração"; desonerada = "com desoneração". Preços sem BDI.
  *  - Composição analítica (CPU) guardada como publicada (consumo por unidade);
  *    o preço do serviço é o da tabela. Componentes que não constam das
- *    tabelas do pacote (insumos da tabela geral da SUDECAP) entram sem preço.
+ *    tabelas do pacote entram sem preço.
  */
 import { lerNumero } from "@/lib/calculo/decimal";
 import type { ArquivoEntrada } from "../leitores/arquivo";
@@ -101,12 +101,12 @@ export const adaptadorUrbelXls: Adaptador = {
   id: "urbel-sudecap-xls",
   versao: "1.0.0",
   fonte: "URBEL",
-  descricao: "URBEL/SUDECAP (Prefeitura de Belo Horizonte) — tabelas XLS de serviços, insumos, PTTS e CPUs",
+  descricao: "URBEL-BH (Belo Horizonte) — tabelas XLS de serviços, insumos, PTTS e CPUs",
 
   async identificar(arquivos, { uf }) {
     const ps = await classificarTodos(arquivos);
     if (!ps.length) return null;
-    if (uf !== "MG") return { ok: false, motivo: "A tabela URBEL/SUDECAP é de Belo Horizonte: importe com a UF MG." };
+    if (uf !== "MG") return { ok: false, motivo: "A tabela URBEL-BH é de Belo Horizonte: importe com a UF MG." };
     const comps = new Set(ps.map((p) => p.competencia));
     if (comps.size > 1) return { ok: false, motivo: `Planilhas de meses diferentes (${[...comps].join(", ")}).` };
     const semRegime = ps.find((p) => p.papel !== "cpu" && !p.regime);
@@ -127,7 +127,7 @@ export const adaptadorUrbelXls: Adaptador = {
         fonte: "URBEL",
         uf,
         competencia,
-        layout: "URBEL/SUDECAP — Belo Horizonte: tabelas XLS de serviços, insumos e PTTS, e CPUs do PTTS",
+        layout: "URBEL-BH — Belo Horizonte: tabelas XLS de serviços, insumos e PTTS, e CPUs do PTTS",
         regimes: regimes.map((r) => ({ codigo: REGIME[r], nome: NOME_REGIME[r] })),
         arquivos: ps.map((p) => ({ nome: p.nome, papel: `${NOME_PAPEL[p.papel]}${p.regime ? ` — ${NOME_REGIME[p.regime].toLowerCase()}` : ""}` })),
         dataEmissao: null,
@@ -139,7 +139,7 @@ export const adaptadorUrbelXls: Adaptador = {
           ]),
           ...(ps.some((p) => p.papel === "ptts") ? ["PTTS (trabalho social): publicado só na versão onerada (sem desoneração)."] : []),
           ...(ps.some((p) => p.papel === "cpu")
-            ? ["CPUs do PTTS: composição guardada como publicada; insumos da tabela geral da SUDECAP que não vêm no pacote ficam sem preço."]
+            ? ["CPUs do PTTS: composição guardada como publicada; componentes que não vêm no pacote ficam sem preço."]
             : ["Sem a planilha de CPUs: os serviços entram só com o preço publicado."]),
         ],
       },
@@ -202,9 +202,9 @@ export const adaptadorUrbelXls: Adaptador = {
         }
         const ehComposicao = composicoes.has(codigo);
         if (!ehComposicao && !insumos.has(codigo)) {
-          // insumo da tabela geral da SUDECAP (não vem no pacote): entra sem preço
+          // componente que não vem no pacote: entra sem preço
           insumos.add(codigo);
-          await emitir.item({ ...base, tipo: "INSUMO", codigo, descricao: txt(r[2]), unidade: txt(r[7]), grupo: "Insumo da tabela geral SUDECAP (não incluído no pacote)", prioridade: 30 });
+          await emitir.item({ ...base, tipo: "INSUMO", codigo, descricao: txt(r[2]), unidade: txt(r[7]), grupo: "Insumo não incluído no pacote URBEL-BH", prioridade: 30 });
         }
         if (!comPreco.has(codigo)) semPreco.add(codigo);
         const bruto = typeof r[9] === "number" ? String(r[9]) : txt(r[9]);
@@ -219,7 +219,7 @@ export const adaptadorUrbelXls: Adaptador = {
     if (semPreco.size) {
       await emitir.ocorrencia({
         arquivo: ps.find((x) => x.papel === "cpu")?.nome, regra: "COMPONENTES_SEM_PRECO", severidade: "AVISO",
-        mensagem: `${semPreco.size} componente(s) das CPUs sem preço no pacote (insumos da tabela geral da SUDECAP), ex.: ${[...semPreco].slice(0, 8).join(", ")}.`,
+        mensagem: `${semPreco.size} componente(s) das CPUs sem preço no pacote URBEL-BH, ex.: ${[...semPreco].slice(0, 8).join(", ")}.`,
       });
     }
   },

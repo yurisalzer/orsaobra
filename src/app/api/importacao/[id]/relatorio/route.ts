@@ -1,3 +1,4 @@
+import { nomeFonte } from "@/lib/referencia/fontes";
 import { z } from "zod";
 import { temPermissao, usuarioAtual } from "@/lib/auth/sessao";
 import { executor } from "@/lib/banco/servidor";
@@ -28,7 +29,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const r = wb.addWorksheet("Resumo");
   r.columns = [{ width: 28 }, { width: 100 }];
   const linhas: [string, string][] = [
-    ["Fonte", `${ident.fonte} — ${ident.uf}`],
+    ["Fonte", `${nomeFonte(ident.fonte)} — ${ident.uf}`],
     ["Competência", ident.competencia.split("-").reverse().join("/")],
     ["Revisão da base", d.numero === 0 ? "Original" : `Retificação ${d.numero}`],
     ["Regimes", ident.regimes.map((x) => x.nome).join("; ")],

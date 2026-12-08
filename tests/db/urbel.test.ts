@@ -24,7 +24,7 @@ beforeAll(async () => {
 });
 afterAll(async () => { await ex.encerrar?.(); await prisma.$disconnect(); });
 
-describe("URBEL/SUDECAP no banco", () => {
+describe("URBEL-BH no banco", () => {
   it("importa e publica MG 07/2026 com as CPUs do PTTS", async () => {
     const b = await prisma.baseRevisao.findUniqueOrThrow({ where: { id: rev }, include: { base: { include: { fonte: true } } } });
     expect(b).toMatchObject({ status: "PUBLICADA", base: { uf: "MG", fonte: { codigo: "URBEL" } } });
@@ -55,7 +55,7 @@ describe("URBEL/SUDECAP no banco", () => {
     const r3 = await orcar("SEM_DESONERACAO", "71.01.02");
     const cpu = await montarRelatorio(ex, r3, "cpu", { emitidoPor: "Teste" });
     const linhas = cpu.secoes[0].tabela!.linhas.map((l) => l.celulas.map((c) => celula(c).valor));
-    expect(linhas.find((x) => x[1] === "31.40.32")).toMatchObject({ 0: "URBEL", 5: "8.0000000000", 7: "74.91", 8: "599.28" });
+    expect(linhas.find((x) => x[1] === "31.40.32")).toMatchObject({ 0: "URBEL-BH", 5: "8.0000000000", 7: "74.91", 8: "599.28" });
     expect(linhas.find((x) => x[1] === "68.01.25")).toMatchObject({ 7: "sem preço" });
   });
 });

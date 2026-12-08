@@ -1,3 +1,4 @@
+import { nomeFonte } from "@/lib/referencia/fontes";
 import Link from "next/link";
 import { exigirUsuario } from "@/lib/auth/sessao";
 import { executor } from "@/lib/banco/servidor";
@@ -66,15 +67,15 @@ export default async function Consulta({ searchParams }: { searchParams: Promise
         <div className="flex flex-wrap gap-4 text-sm">
           {sel.map((s) => (
             <fieldset key={s.fonte} className="flex flex-wrap items-center gap-2">
-              <legend className="sr-only">Base {s.fonte}</legend>
+              <legend className="sr-only">Base {nomeFonte(s.fonte)}</legend>
               <label className="flex items-center gap-1.5 font-medium">
-                <input type="checkbox" name="f" value={s.fonte} defaultChecked={marcadas.has(s.fonte)} aria-label={`Pesquisar na base ${s.fonte}`} />
-                {s.fonte}:
+                <input type="checkbox" name="f" value={s.fonte} defaultChecked={marcadas.has(s.fonte)} aria-label={`Pesquisar na base ${nomeFonte(s.fonte)}`} />
+                {nomeFonte(s.fonte)}:
               </label>
-              <select name={`b_${s.fonte}`} defaultValue={s.base.revisaoId} aria-label={`Competência ${s.fonte}`} className="rounded border border-slate-300 px-2 py-1">
+              <select name={`b_${s.fonte}`} defaultValue={s.base.revisaoId} aria-label={`Competência ${nomeFonte(s.fonte)}`} className="rounded border border-slate-300 px-2 py-1">
                 {s.opcoes.map((b) => <option key={b.revisaoId} value={b.revisaoId}>{rotuloBase(b)}{b.status === "SUBSTITUIDA" ? " (substituída)" : ""}</option>)}
               </select>
-              <select name={`r_${s.fonte}`} defaultValue={s.regime ?? ""} aria-label={`Regime ${s.fonte}`} className="rounded border border-slate-300 px-2 py-1">
+              <select name={`r_${s.fonte}`} defaultValue={s.regime ?? ""} aria-label={`Regime ${nomeFonte(s.fonte)}`} className="rounded border border-slate-300 px-2 py-1">
                 {s.base.regimes.map((g) => <option key={g.codigo} value={g.codigo}>{g.nome}</option>)}
               </select>
             </fieldset>

@@ -1,3 +1,4 @@
+import { nomeFonte } from "@/lib/referencia/fontes";
 import Link from "next/link";
 import { exigirUsuario, temPermissao } from "@/lib/auth/sessao";
 import { executor } from "@/lib/banco/servidor";
@@ -97,7 +98,7 @@ export default async function Inicio() {
             <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" aria-label="Pendências de importação">
               <p className="font-semibold">Pendência (só administradores)</p>
               <p className="mt-1">
-                {p.pendentes.length} base{p.pendentes.length === 1 ? "" : "s"} aguardando validação/publicação: {p.pendentes.map((b) => `${b.fonte} ${b.uf} ${b.competencia}`).join(", ")}.{" "}
+                {p.pendentes.length} base{p.pendentes.length === 1 ? "" : "s"} aguardando validação/publicação: {p.pendentes.map((b) => `${nomeFonte(b.fonte)} ${b.uf} ${b.competencia}`).join(", ")}.{" "}
                 <Link href="/importacao" className="underline">Revisar e publicar</Link>
               </p>
             </section>
@@ -109,7 +110,7 @@ export default async function Inicio() {
         <h2 id="t-bases" className="mb-3 font-semibold">Bases vigentes</h2>
         {p.vigentes.length === 0 ? (
           <p className="text-sm text-slate-500">
-            Nenhuma base publicada ainda. Um administrador deve importar e publicar as bases SINAPI, EMOP-RJ, SICRO, SCO-Rio, SICOR-MG, URBEL/SUDECAP, SIURB-SP ou DER-ES em Importações.
+            Nenhuma base publicada ainda. Um administrador deve importar e publicar as bases SINAPI, EMOP-RJ, SICRO, SCO-Rio, SICOR-MG, URBEL-BH, SIURB-SP ou DER-ES em Importações.
           </p>
         ) : (
           <ul className="flex flex-wrap gap-2">

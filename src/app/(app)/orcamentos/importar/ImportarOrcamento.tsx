@@ -1,5 +1,6 @@
 "use client";
 
+import { nomeFonte } from "@/lib/referencia/fontes";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
@@ -414,7 +415,7 @@ export function ImportarOrcamento({ obras, bases, perfis, cabecalhos }: Props) {
           </div>
           <div className="space-y-2">
             <h3 className="text-sm font-medium">Bases de referência{marca("bases")} e regime{marca("regime")}</h3>
-            {dados.referencias.length > 0 && <p className="text-xs text-slate-600">Citadas no arquivo: {dados.referencias.map((r) => `${r.fonte}${r.competencia ? ` ${r.competencia.slice(5)}/${r.competencia.slice(0, 4)}` : ""}`).join(", ")}{dados.desonerado === undefined ? "" : dados.desonerado ? " — com desoneração" : " — sem desoneração"}.</p>}
+            {dados.referencias.length > 0 && <p className="text-xs text-slate-600">Citadas no arquivo: {dados.referencias.map((r) => `${nomeFonte(r.fonte)}${r.competencia ? ` ${r.competencia.slice(5)}/${r.competencia.slice(0, 4)}` : ""}`).join(", ")}{dados.desonerado === undefined ? "" : dados.desonerado ? " — com desoneração" : " — sem desoneração"}.</p>}
             {fontes.map((f) => sel[f] && (
               <div key={f} className="flex flex-wrap items-center gap-2 text-sm">
                 <label className="flex w-28 items-center gap-1 font-medium"><input type="checkbox" checked={sel[f].usar} onChange={(e) => setSel({ ...sel, [f]: { ...sel[f], usar: e.target.checked } })} /> {f}</label>
@@ -491,11 +492,11 @@ export function ImportarOrcamento({ obras, bases, perfis, cabecalhos }: Props) {
                           <select value={d.escolha ?? ""} aria-label={`Item da base da linha ${it.indice + 1}`} className="max-w-xs rounded border border-slate-300 px-1"
                             onChange={(e) => setDecisoes({ ...decisoes, [it.indice]: { ...d, escolha: e.target.value || null, importar: !!e.target.value } })}>
                             <option value="">— escolha —</option>
-                            {cs.map((x) => <option key={x.itemReferenciaId} value={x.itemReferenciaId} disabled={!x.custo}>{x.fonte} {x.codigo}{x.custo ? "" : " (sem preço)"}</option>)}
+                            {cs.map((x) => <option key={x.itemReferenciaId} value={x.itemReferenciaId} disabled={!x.custo}>{nomeFonte(x.fonte)} {x.codigo}{x.custo ? "" : " (sem preço)"}</option>)}
                           </select>
                         ) : null}
-                        {c ? <span className="block">{c.fonte} {c.codigo} — {c.descricao} ({c.unidade ?? "s/ unid."})</span>
-                          : cs.length === 1 ? <span className="block text-amber-800">{cs[0].fonte} {cs[0].codigo}: sem preço no regime/base escolhidos ({cs[0].pendencia})</span>
+                        {c ? <span className="block">{nomeFonte(c.fonte)} {c.codigo} — {c.descricao} ({c.unidade ?? "s/ unid."})</span>
+                          : cs.length === 1 ? <span className="block text-amber-800">{nomeFonte(cs[0].fonte)} {cs[0].codigo}: sem preço no regime/base escolhidos ({cs[0].pendencia})</span>
                           : cs.length === 0 ? <span className="block text-amber-800">Não encontrado nas bases escolhidas</span> : null}
                         {!d.escolha && (
                           <div className="mt-1 rounded border border-slate-200 bg-white p-1.5">

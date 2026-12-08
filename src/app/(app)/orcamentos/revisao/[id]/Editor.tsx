@@ -1,5 +1,6 @@
 "use client";
 
+import { nomeFonte } from "@/lib/referencia/fontes";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, useTransition } from "react";
@@ -262,7 +263,7 @@ export function Editor({ estado, perfis, bases, podeEditar, podeRelatorios, pode
         <Total rotulo="BDI" valor={formatarMoeda(estado.totais.bdi)} />
         <Total rotulo="Total do orçamento" valor={formatarMoeda(estado.totais.total)} destaque />
         <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-600">
-          <p>Bases: {estado.basesPadrao.map((b) => `${b.fonte} ${b.competencia.split("-").reverse().join("/")}${b.numeroBase ? ` ret.${b.numeroBase}` : ""} (${b.regimeNome})`).join("; ") || "—"}</p>
+          <p>Bases: {estado.basesPadrao.map((b) => `${nomeFonte(b.fonte)} ${b.competencia.split("-").reverse().join("/")}${b.numeroBase ? ` ret.${b.numeroBase}` : ""} (${b.regimeNome})`).join("; ") || "—"}</p>
           <p>BDI global: {pct(r.bdiPercentual)} · {r.arredondamento === "TRUNCAR" ? "truncamento" : "arredondamento"} a 2 casas</p>
           {estado.totais.pendencias > 0 && <p className="text-amber-800">⚠ {estado.totais.pendencias} item(ns) com pendência</p>}
         </div>
@@ -374,7 +375,7 @@ function AdicionarItem({ revisaoId, bases, aoAdicionar, aoCancelar }: { revisaoI
             <button onClick={aoCancelar} className="rounded-md border border-slate-300 px-3 text-sm">Cancelar</button>
           </div>
           <p className="text-xs text-slate-500">
-            Somente itens com preço no regime adotado: {bases.map((b) => `${b.fonte} — ${b.regimeNome}`).join("; ")}.
+            Somente itens com preço no regime adotado: {bases.map((b) => `${nomeFonte(b.fonte)} — ${b.regimeNome}`).join("; ")}.
             {carregando ? " Buscando…" : busca.trim().length >= 2 ? ` ${total} encontrado(s)${total > achados.length ? `, mostrando ${achados.length}; refine a busca` : ""}.` : ""}
           </p>
           {achados.length > 0 && (

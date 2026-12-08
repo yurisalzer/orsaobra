@@ -1,3 +1,4 @@
+import { nomeFonte } from "@/lib/referencia/fontes";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { acessoRevisao } from "@/lib/acesso";
@@ -30,7 +31,7 @@ export default async function Comparar({ searchParams }: { searchParams: Promise
   const c = await compararRevisoes(ex, ids.data.a, ids.data.b);
   const mostrarTodos = sp.todos === "1";
   const linhas = c.linhas.filter((l) => mostrarTodos || l.situacao !== "IGUAL");
-  const bases = (x: typeof c.a) => x.bases.map((b) => `${b.fonte} ${b.competencia.split("-").reverse().join("/")}${b.numeroBase ? ` ret.${b.numeroBase}` : ""} (${b.regimeNome})`).join("; ");
+  const bases = (x: typeof c.a) => x.bases.map((b) => `${nomeFonte(b.fonte)} ${b.competencia.split("-").reverse().join("/")}${b.numeroBase ? ` ret.${b.numeroBase}` : ""} (${b.regimeNome})`).join("; ");
   const dif = Number(c.diferencaTotal);
   // rótulos: entre versões em outro regime, o título de cada orçamento; senão, o número da revisão
   const rot = (x: typeof c.a) => (c.entreVersoes ? x.titulo : `Revisão ${x.numero}`);

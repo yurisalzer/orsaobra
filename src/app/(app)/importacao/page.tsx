@@ -1,3 +1,4 @@
+import { nomeFonte } from "@/lib/referencia/fontes";
 import Link from "next/link";
 import { exigirUsuario } from "@/lib/auth/sessao";
 import { executor } from "@/lib/banco/servidor";
@@ -37,11 +38,11 @@ export default async function PaginaImportacao() {
             </thead>
             <tbody>
               {bases.map((b) => {
-                const rotulo = `${b.fonte} ${b.uf} ${b.competencia}${b.numero ? ` (retificação ${b.numero})` : ""}`;
+                const rotulo = `${nomeFonte(b.fonte)} ${b.uf} ${b.competencia}${b.numero ? ` (retificação ${b.numero})` : ""}`;
                 const st = STATUS_BASE[b.status] ?? { nome: b.status, cor: "bg-slate-100" };
                 return (
                   <tr key={b.revisao_id} className="border-t border-slate-100">
-                    <td className="py-2 font-medium">{b.fonte}</td><td>{b.uf}</td><td>{b.competencia}</td>
+                    <td className="py-2 font-medium">{nomeFonte(b.fonte)}</td><td>{b.uf}</td><td>{b.competencia}</td>
                     <td>{b.numero === 0 ? "Original" : `Retificação ${b.numero}`}{b.motivo ? <div className="text-xs text-slate-500">{b.motivo}</div> : null}</td>
                     <td className="num">{b.precos.toLocaleString("pt-BR")}</td><td className="num">{b.composicoes.toLocaleString("pt-BR")}</td>
                     <td><span className={`rounded px-2 py-0.5 text-xs ${st.cor}`}>{st.nome}</span>{b.publicada_em ? <div className="text-xs text-slate-500">em {b.publicada_em}</div> : null}</td>
@@ -62,7 +63,7 @@ export default async function PaginaImportacao() {
             <tbody>
               {importacoes.map((i) => (
                 <tr key={i.id} className="border-t border-slate-100">
-                  <td className="py-2 whitespace-nowrap">{i.iniciada_em}</td><td>{i.fonte}</td><td>{i.competencia}{i.numero ? ` (ret. ${i.numero})` : ""}</td>
+                  <td className="py-2 whitespace-nowrap">{i.iniciada_em}</td><td>{nomeFonte(i.fonte)}</td><td>{i.competencia}{i.numero ? ` (ret. ${i.numero})` : ""}</td>
                   <td className="max-w-xs truncate" title={i.arquivos}>{i.arquivos}</td><td>{STATUS_IMP[i.status] ?? i.status}</td>
                   <td className="num">{i.erros}</td><td className="num">{i.avisos}</td><td>{i.usuario}</td>
                   <td><Link className="text-marca-700 underline" href={`/importacao/${i.id}`}>Relatório</Link></td>

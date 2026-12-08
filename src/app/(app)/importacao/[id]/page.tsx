@@ -1,3 +1,4 @@
+import { nomeFonte } from "@/lib/referencia/fontes";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -24,7 +25,7 @@ export default async function RelatorioImportacao({ params }: { params: Promise<
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Relatório de importação — {ident.fonte} {ident.uf} {ident.competencia.split("-").reverse().join("/")}</h1>
+        <h1 className="text-2xl font-semibold">Relatório de importação — {nomeFonte(ident.fonte)} {ident.uf} {ident.competencia.split("-").reverse().join("/")}</h1>
         <div className="flex gap-4 text-sm">
           <a className="text-marca-700 underline" href={`/api/importacao/${id}/relatorio`}>Baixar em Excel</a>
           <Link className="text-marca-700 underline" href="/importacao">Voltar</Link>

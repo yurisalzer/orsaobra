@@ -1,3 +1,4 @@
+import { nomeFonte } from "@/lib/referencia/fontes";
 import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -124,11 +125,11 @@ export default async function DetalheItem({ params, searchParams }: { params: Pr
           ))}
           {sel.filter((s) => mostrarSeletor(s.fonte)).map((s) => (
             <span key={s.fonte} className="flex items-center gap-1">
-              <span className="font-medium">{s.fonte}:</span>
-              <select name={`b_${s.fonte}`} defaultValue={s.base.revisaoId} aria-label={`Competência ${s.fonte}`} className="rounded border border-slate-300 px-2 py-1">
+              <span className="font-medium">{nomeFonte(s.fonte)}:</span>
+              <select name={`b_${s.fonte}`} defaultValue={s.base.revisaoId} aria-label={`Competência ${nomeFonte(s.fonte)}`} className="rounded border border-slate-300 px-2 py-1">
                 {s.opcoes.map((b) => <option key={b.revisaoId} value={b.revisaoId}>{rotuloBase(b)}</option>)}
               </select>
-              <select name={`r_${s.fonte}`} defaultValue={s.regime ?? ""} aria-label={`Regime ${s.fonte}`} className="rounded border border-slate-300 px-2 py-1">
+              <select name={`r_${s.fonte}`} defaultValue={s.regime ?? ""} aria-label={`Regime ${nomeFonte(s.fonte)}`} className="rounded border border-slate-300 px-2 py-1">
                 {s.base.regimes.map((g) => <option key={g.codigo} value={g.codigo}>{g.nome}</option>)}
               </select>
             </span>

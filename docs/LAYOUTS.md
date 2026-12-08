@@ -154,9 +154,9 @@ Os relatórios de insumos (`Relatorio_Insumos_*`) e os PDFs não são usados.
 - Composições auxiliares que não constam da tabela de serviços entram com o custo do relatório de composições.
 - Uma região por competência (a região fica nos atributos dos serviços e no layout da importação).
 
-## URBEL / SUDECAP (Prefeitura de Belo Horizonte) — 07/2026
+## URBEL-BH (URBEL, Belo Horizonte — catálogo independente da SUDECAP) — 07/2026
 
-Pacote RAR (ex.: `URBEL-SUDECAP_07-2026.rar`) com planilhas XLS (BIFF), reconhecidas pelo conteúdo (os nomes variam: "(1)", "(2)"):
+Pacote RAR mensal com planilhas XLS (BIFF), reconhecidas pelo conteúdo (os nomes variam: "(1)", "(2)"):
 
 | Planilha | Cabeçalho | Uso |
 |---|---|---|
@@ -166,7 +166,7 @@ Pacote RAR (ex.: `URBEL-SUDECAP_07-2026.rar`) com planilhas XLS (BIFF), reconhec
 | CPUs do PTTS | L2 "Tabel de Preços do Mês:" + "Julho / 2026" (col. E); L3 CÓDIGO, CÓDIGO / DESCRIÇÃO, UND (H), CONSUMO (I); componente: código (B), descrição (C), unidade (H), consumo (J) | composição publicada |
 
 - Códigos `NN.NN.NN`; linhas sem unidade e sem valor são títulos (`NN` capítulo, `NN.NN` grupo).
-- Componentes das CPUs que não constam das tabelas do pacote (insumos da tabela geral da SUDECAP) entram sem preço.
+- Componentes das CPUs que não constam das tabelas do pacote entram sem preço.
 
 ## SIURB-SP (Secretaria de Infraestrutura Urbana e Obras — Prefeitura de São Paulo) — 07/2026
 
