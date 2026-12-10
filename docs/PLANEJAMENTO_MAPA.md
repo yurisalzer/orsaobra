@@ -1,10 +1,10 @@
 # Planejamento — Multiorganização e Mapa de Obras
 
-Versão 4 — 10/12/2026 (confirmações dos pontos da versão 3)
+Versão 5 — 10/12/2026 (opção de exibir no mapa em cada orçamento e contrato)
 
 Este documento registra as decisões tomadas para dois módulos novos: o
-sistema multiorganização e o mapa de obras. **Ainda não há código.** Nesta versão
-não há pontos em aberto.
+sistema multiorganização e o mapa de obras. **Ainda não há código.** Os itens
+marcados como *a confirmar* precisam de resposta antes da programação.
 
 ---
 
@@ -241,18 +241,44 @@ como módulo próprio. Hoje o contrato tem só o valor original da planilha
 contratual. Até esse módulo existir, o valor atualizado é igual ao original,
 e o percentual é calculado sobre ele.
 
-### 2.9 Publicação
+### 2.9 Publicação e opção "Exibir no mapa"
+
+**Opção "Exibir no mapa"**
+
+- **Todo orçamento e todo contrato** tem uma opção para **habilitar ou
+  desabilitar** suas informações no mapa.
+- Com a opção **desabilitada**, o item não aparece em **nenhum** mapa: nem na
+  versão logada, nem na pública.
+- Com a opção **habilitada**, o item aparece conforme a sua situação:
+  - orçamento: só na versão logada (amarelo ou roxo);
+  - contrato não iniciado: só na versão logada (roxo);
+  - contrato iniciado, paralisado ou concluído: nas versões logada e
+    pública.
+- A opção pode ser ligada e desligada a qualquer momento por um **usuário
+  autorizado**, com uma nova permissão no cadastro de usuários. Cada mudança
+  fica registrada na auditoria.
+
+**Início da execução**
 
 - Nada é publicado antes do início da execução: orçamentos e contratos não
-  iniciados nunca aparecem no mapa público.
-- **A publicação fica vinculada ao início da execução.** Quando um **usuário
-  autorizado** lança o início da execução de um contrato, ele passa a
-  aparecer no mapa público. O lançamento do início exige uma nova permissão
-  no cadastro de usuários.
-- Depois disso, o contrato continua público ao ser paralisado ou concluído.
-- O lançamento do início fica registrado na auditoria.
-- Um local só aparece no mapa público se tiver pelo menos um contrato
-  iniciado.
+  iniciados nunca aparecem no mapa público, mesmo com a opção habilitada.
+- Quando um **usuário autorizado** lança o início da execução de um contrato
+  com a opção habilitada, ele passa a aparecer no mapa público. O lançamento
+  do início também fica registrado na auditoria.
+- Depois disso, o contrato continua público ao ser paralisado ou concluído,
+  enquanto a opção estiver habilitada.
+- Um local só aparece num mapa se tiver pelo menos um orçamento ou contrato
+  visível nele.
+
+*A confirmar:*
+
+- **Estado inicial da opção** em orçamentos e contratos novos: habilitada ou
+  desabilitada. A proposta é **habilitada**, para manter a regra de
+  publicação automática no início da execução.
+- Se a opção do contrato **também esconde da versão logada**, como descrito
+  acima, ou se deve esconder só do mapa público.
+- Para os dados atuais de Macaé migrados, a opção começa habilitada ou
+  desabilitada.
 
 ### 2.10 Mapa e localização do local
 
