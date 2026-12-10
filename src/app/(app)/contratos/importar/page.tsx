@@ -9,12 +9,12 @@ import { ImportarPlanilha } from "./ImportarPlanilha";
 export const dynamic = "force-dynamic";
 
 export default async function PaginaImportarPlanilha() {
-  await exigirUsuario("MEDICOES_EDITAR");
+  const u = await exigirUsuario("MEDICOES_EDITAR");
   const ex = await executor();
   const [obras, cabecalhos, empresas, regimes] = await Promise.all([
-    ex.consulta<{ id: string; nome: string; codigo: string | null; processo: string | null }>(`SELECT id, nome, codigo, processo FROM obra ORDER BY nome`),
-    listarCabecalhos(ex, true),
-    empresasParaContrato(ex),
+    ex.consulta<{ id: string; nome: string; codigo: string | null; processo: string | null }>(`SELECT id, nome, codigo, processo FROM obra WHERE organizacao_id = $1 ORDER BY nome`, [u.organizacaoId]),
+    listarCabecalhos(ex, u.organizacaoId, true),
+    empresasParaContrato(ex, u.organizacaoId),
     listarRegimes(ex),
   ]);
   return (

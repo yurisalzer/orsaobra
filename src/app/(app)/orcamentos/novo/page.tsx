@@ -8,13 +8,13 @@ import { FormNovo } from "./FormNovo";
 export const dynamic = "force-dynamic";
 
 export default async function Novo() {
-  await exigirUsuario("ORCAMENTOS_EDITAR");
+  const u = await exigirUsuario("ORCAMENTOS_EDITAR");
   const ex = await executor();
   const [obras, bases, perfis, cabecalhos] = await Promise.all([
-    ex.consulta<{ id: string; nome: string }>(`SELECT id, nome FROM obra ORDER BY nome`),
+    ex.consulta<{ id: string; nome: string }>(`SELECT id, nome FROM obra WHERE organizacao_id = $1 ORDER BY nome`, [u.organizacaoId]),
     basesDisponiveis(ex),
-    listarPerfis(ex, true),
-    listarCabecalhos(ex, true),
+    listarPerfis(ex, true, u.organizacaoId),
+    listarCabecalhos(ex, u.organizacaoId, true),
   ]);
   return (
     <div className="space-y-4">

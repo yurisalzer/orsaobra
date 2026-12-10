@@ -41,10 +41,10 @@ function variacoes(c: string): string[] {
 
 /**
  * Procura cada código nas revisões de base escolhidas (e nos itens próprios
- * ativos) e devolve os candidatos com o custo que teriam no orçamento.
+ * ativos da organização) e devolve os candidatos com o custo que teriam no orçamento.
  */
 export async function conferirCodigos(
-  ex: Executor, bases: { baseRevisaoId: string; regime: string | null }[], codigos: string[], dataReferencia?: string,
+  ex: Executor, bases: { baseRevisaoId: string; regime: string | null }[], codigos: string[], organizacaoId: string, dataReferencia?: string,
 ): Promise<Candidato[]> {
   const consultas = [...new Set(codigos.map(codigoNormalizado).filter(Boolean))].slice(0, 5000);
   if (!consultas.length || !bases.length) return [];
@@ -64,7 +64,7 @@ export async function conferirCodigos(
             UNION
             SELECT DISTINCT q.consulta, ir.id, NULL::uuid FROM q
               JOIN item_referencia ir ON upper(ir.codigo) = q.variacao
-              JOIN item_proprio ip ON ip.item_id = ir.id AND ip.ativo)
+              JOIN item_proprio ip ON ip.item_id = ir.id AND ip.ativo AND ip.organizacao_id = $4)
      SELECT ach.consulta, ir.id, f.codigo AS fonte, ir.tipo::text AS tipo, ir.codigo, v.descricao, v.unidade
        FROM ach JOIN item_referencia ir ON ir.id = ach.id JOIN fonte f ON f.id = ir.fonte_id
        LEFT JOIN item_proprio ip ON ip.item_id = ir.id
@@ -75,7 +75,7 @@ export async function conferirCodigos(
                    (SELECT b.competencia FROM base_revisao r JOIN base_mensal b ON b.id = r.base_id WHERE r.id = iv.primeira_base_revisao_id) DESC NULLS LAST
           LIMIT 1) v ON true
       ORDER BY ach.consulta, f.codigo, ir.codigo`,
-    [pares.map((p) => p[0]), pares.map((p) => p[1]), revs.map((r) => r.id)],
+    [pares.map((p) => p[0]), pares.map((p) => p[1]), revs.map((r) => r.id), organizacaoId],
   );
   const ctx: ContextoPreco = {
     bases: bases.flatMap((b) => {

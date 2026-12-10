@@ -8,6 +8,7 @@ import {
 import { calcularPrazos } from "@/lib/contratos/prazos";
 import { prisma } from "./ajuda";
 import { carregarAmostras } from "./carga";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 let ex: Executor;
 let u: string;
@@ -24,7 +25,7 @@ beforeAll(async () => {
   u = c.usuarioId;
   outro = (await prisma.usuario.create({ data: { email: "outro.contrato@t.com", nome: "Outro", senhaHash: "x" } })).id;
   rev = c.revisoes;
-  obra = await criarObra(ex, { nome: "Ponte Regalo", codigo: "OB-17", processo: "SEI-17/2026" }, u);
+  obra = await criarObra(ex, { nome: "Ponte Regalo", codigo: "OB-17", processo: "SEI-17/2026" }, u, ORG);
   const o = await criarOrcamento(ex, { obraId: obra, titulo: "Ponte emergencial", bases: [{ baseRevisaoId: rev.EMOP, regime: "SEM_DESONERACAO" }, { baseRevisaoId: rev.SINAPI, regime: "SEM_DESONERACAO" }] }, u);
   r1 = o.revisaoId;
   let v = 1;
@@ -51,7 +52,7 @@ describe("contratos — planilha contratual", () => {
     await expect(criarContratoDoOrcamento(ex, r1, { numero: "017/2026", objeto: "Ponte Regalo (Sana) — emergencial" }, u)).rejects.toThrow(/revisão fechada/);
     const e = await carregarRevisao(ex, r1);
     await fecharRevisao(ex, r1, e.revisao.versao, u);
-    expect((await revisoesParaContrato(ex)).map((x) => x.revisaoId)).toContain(r1);
+    expect((await revisoesParaContrato(ex, ORG)).map((x) => x.revisaoId)).toContain(r1);
     contrato = await criarContratoDoOrcamento(ex, r1, { numero: "017/2026", objeto: "Ponte Regalo (Sana) — emergencial", empresa: "Construtora X", cnpj: "12345678000190", dataOs: "2026-05-19", prazoExecucaoDias: 30,
       dataAssinatura: "2026-05-15", prazoVigenciaDias: 120, processo: " SEI-170001/000017/2026 ", endereco: "Estrada do Sana, s/nº — Macaé/RJ", responsavelTecnico: "Eng. Fulano de Tal", artRrt: "ART 2026123456",
       emailContato: "Obra@Construtora.com.br", telefoneContato: "22999998888" }, u);
@@ -128,7 +129,7 @@ describe("contratos — planilha contratual", () => {
       arquivo: "x.pdf", grupos: [{ chave: "g", titulo: "G", paiChave: null }],
       itens: [{ grupoChave: "g", numero: "1", codigo: null, fonte: null, descricao: "Item", unidade: "M", quantidade: "1", precoUnitario: "1.23456", total: null }],
     }, u)).rejects.toThrow(/mais de 4 casas/);
-    expect((await listarContratos(ex, "miramar")).map((x) => x.numero)).toEqual(["045/2023"]);
+    expect((await listarContratos(ex, ORG, "miramar")).map((x) => x.numero)).toEqual(["045/2023"]);
     await expect(excluirContrato(ex, id, { id: outro, administrador: false })).rejects.toThrow(/Só quem cadastrou/);
     await excluirContrato(ex, id, adm());
     expect(await prisma.contrato.count({ where: { id } })).toBe(0);

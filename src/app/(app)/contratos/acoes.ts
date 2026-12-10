@@ -12,14 +12,15 @@ import {
 import { criarObra, ErroOrcamento } from "@/lib/orcamento/servico";
 import { criarRegime, ErroRegime } from "@/lib/contratos/regimes";
 import type { DadosNovaObra } from "../orcamentos/acoes";
+import { exigirDaOrganizacao } from "@/lib/organizacoes/escopo";
 
 type Resultado<T> = { ok: true; dados: T } | { ok: false; erro: string };
-type Usuario = { id: string; administrador: boolean };
+type Usuario = { id: string; administrador: boolean; organizacaoId: string };
 
 async function executar<T>(f: (u: Usuario) => Promise<T>, caminho = "/contratos"): Promise<Resultado<T>> {
   try {
     const u = await exigirPermissao("MEDICOES_EDITAR");
-    const dados = await f({ id: u.id, administrador: temPermissao(u, "USUARIOS") });
+    const dados = await f({ id: u.id, administrador: temPermissao(u, "USUARIOS"), organizacaoId: u.organizacaoId });
     revalidatePath(caminho);
     return { ok: true, dados };
   } catch (e) {
@@ -27,7 +28,7 @@ async function executar<T>(f: (u: Usuario) => Promise<T>, caminho = "/contratos"
     if (e instanceof ErroPermissao || e instanceof ErroContrato || e instanceof ErroOrcamento || e instanceof ErroRegime) return { ok: false, erro: e.message };
     if (e instanceof z.ZodError) return { ok: false, erro: e.issues[0]?.message ?? "Dados inválidos." };
     const msg = (e as Error).message ?? "";
-    if (/vigente|contrato_numero_key/.test(msg)) return { ok: false, erro: /contrato_numero_key/.test(msg) ? "Já existe um contrato com esse número." : msg.replace(/^.*?ERROR:\s*/, "") };
+    if (/vigente|contrato_numero_key|Já existe o contrato/.test(msg)) return { ok: false, erro: /contrato_numero_key|Já existe o contrato/.test(msg) ? "Já existe um contrato com esse número." : msg.replace(/^.*?ERROR:\s*/, "") };
     console.error(e);
     return { ok: false, erro: "Não foi possível concluir a operação. Tente novamente." };
   }
@@ -70,7 +71,8 @@ export async function acaoCriarContratoDaPlanilha(d: DadosForm & { obraId: strin
       })).max(5000),
     }).parse(p);
     const dados = dadosContrato.parse(d);
-    const obraId = d.obraId ? uuid.parse(d.obraId) : await criarObra(ex, novaObra.parse(d.novaObra), u.id);
+    const obraId = d.obraId ? uuid.parse(d.obraId) : await criarObra(ex, novaObra.parse(d.novaObra), u.id, u.organizacaoId);
+    await exigirDaOrganizacao(ex, "obra", obraId, u.organizacaoId, ErroContrato);
     return criarContratoDaPlanilha(ex, { ...dados, obraId, arredondamento: d.arredondamento === "TRUNCAR" ? "TRUNCAR" : "ARREDONDAR" }, planilha, u.id);
   });
 }
@@ -98,14 +100,21 @@ export async function acaoDescontoLinear(contratoId: string, versao: number, per
   return executar(async (u) => aplicarDescontoLinear(await executor(), uuid.parse(contratoId), z.number().int().parse(versao), z.string().max(20).parse(percentual), modo === "TRUNCAR" ? "TRUNCAR" : "ARREDONDAR", u.id), `/contratos/${contratoId}`);
 }
 
+/** Confirmar, reabrir e excluir: o contrato tem de ser da organização ativa (as regras de quem pode ficam no serviço). */
+async function daOrganizacao(contratoId: string, u: Usuario) {
+  const ex = await executor();
+  await exigirDaOrganizacao(ex, "contrato", contratoId, u.organizacaoId, ErroContrato);
+  return ex;
+}
+
 export async function acaoConfirmarContrato(contratoId: string, versao: number) {
-  return executar(async (u) => confirmarContrato(await executor(), uuid.parse(contratoId), z.number().int().parse(versao), u), `/contratos/${contratoId}`);
+  return executar(async (u) => confirmarContrato(await daOrganizacao(uuid.parse(contratoId), u), uuid.parse(contratoId), z.number().int().parse(versao), u), `/contratos/${contratoId}`);
 }
 
 export async function acaoReabrirContrato(contratoId: string) {
-  return executar(async (u) => reabrirContrato(await executor(), uuid.parse(contratoId), u), `/contratos/${contratoId}`);
+  return executar(async (u) => reabrirContrato(await daOrganizacao(uuid.parse(contratoId), u), uuid.parse(contratoId), u), `/contratos/${contratoId}`);
 }
 
 export async function acaoExcluirContrato(contratoId: string) {
-  return executar(async (u) => excluirContrato(await executor(), uuid.parse(contratoId), u));
+  return executar(async (u) => excluirContrato(await daOrganizacao(uuid.parse(contratoId), u), uuid.parse(contratoId), u));
 }

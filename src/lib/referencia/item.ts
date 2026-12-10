@@ -116,8 +116,8 @@ export function linhasDaVersao(ex: Executor, versaoId: string, revisaoId: string
   );
 }
 
-/** Composições (oficiais na revisão dada, ou próprias vigentes) que usam o item. */
-export function usadoEm(ex: Executor, itemId: string, revisaoId: string | null, limite = 30) {
+/** Composições (oficiais na revisão dada, ou próprias vigentes da organização) que usam o item. */
+export function usadoEm(ex: Executor, itemId: string, revisaoId: string | null, organizacaoId: string, limite = 30) {
   return ex.consulta<{ itemId: string; fonte: string; codigo: string; descricao: string; coeficiente: string }>(
     `SELECT DISTINCT ON (ir.id) ir.id AS "itemId", f.codigo AS fonte, ir.codigo, v.descricao, cc.coeficiente::text AS coeficiente
        FROM composicao_componente cc
@@ -126,8 +126,8 @@ export function usadoEm(ex: Executor, itemId: string, revisaoId: string | null, 
        JOIN LATERAL (SELECT iv.descricao FROM item_versao iv WHERE iv.item_id = ir.id ORDER BY iv.id DESC LIMIT 1) v ON true
       WHERE cc.componente_item_id = $1
         AND (EXISTS (SELECT 1 FROM base_composicao bc WHERE bc.composicao_versao_id = cv.id AND bc.base_revisao_id = $2::uuid)
-             OR EXISTS (SELECT 1 FROM item_proprio ip WHERE ip.composicao_versao_id = cv.id AND ip.ativo))
+             OR EXISTS (SELECT 1 FROM item_proprio ip WHERE ip.composicao_versao_id = cv.id AND ip.ativo AND ip.organizacao_id = $4))
       ORDER BY ir.id LIMIT $3`,
-    [itemId, revisaoId, limite],
+    [itemId, revisaoId, limite, organizacaoId],
   );
 }

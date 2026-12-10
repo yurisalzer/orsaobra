@@ -446,7 +446,7 @@ interface PerfilSnap { id: string; nome: string; descricao: string | null; perce
 async function bdi(c: Contexto): Promise<Documento> {
   const e = c.estado;
   const [snap] = await c.ex.consulta<{ bdi: PerfilSnap[] | null }>(`SELECT bdi_snapshot AS bdi FROM orcamento_revisao WHERE id = $1`, [e.revisao.id]);
-  const perfis: PerfilSnap[] = snap?.bdi ?? (c.fechada ? (await listarPerfis(c.ex)).filter((p) => p.id === e.revisao.bdiPerfilId || e.itens.some((i) => i.bdiPerfilId === p.id)) : await perfisDaRevisao(c.ex, e.revisao.id));
+  const perfis: PerfilSnap[] = snap?.bdi ?? (c.fechada ? (await listarPerfis(c.ex, false, null)).filter((p) => p.id === e.revisao.bdiPerfilId || e.itens.some((i) => i.bdiPerfilId === p.id)) : await perfisDaRevisao(c.ex, e.revisao.id));
   const secoes: Secao[] = [];
   const usoGlobal = e.itens.filter((i) => !i.bdiPerfilId && !i.bdiInformado);
   const informados = e.itens.filter((i) => i.bdiInformado);

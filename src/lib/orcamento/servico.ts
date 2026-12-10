@@ -21,6 +21,7 @@ import type { AnaliticaSicro } from "../importacao/adaptadores/sicro-xlsx";
 import { cabecalhoDaObra } from "../relatorios/cabecalhos";
 import { listarPerfis } from "./bdi";
 import { normalizarAnaliticaSicro } from "../referencia/analitica-sicro";
+import { exigirDaOrganizacao } from "../organizacoes/escopo";
 
 export class ErroOrcamento extends Error {}
 
@@ -211,7 +212,7 @@ export async function contextoDaRevisao(ex: Executor, revisaoId: string, sobresc
 
 async function bdiAplicavel(ex: Executor, revisaoBdi: string | null, perfilId: string | null): Promise<Dec> {
   if (!perfilId) return dec(revisaoBdi ?? 0);
-  const p = (await listarPerfis(ex)).find((x) => x.id === perfilId);
+  const p = (await listarPerfis(ex, false, null)).find((x) => x.id === perfilId);
   if (!p) throw new ErroOrcamento("Perfil de BDI não encontrado.");
   return dec(p.bdiAplicado);
 }
@@ -270,25 +271,28 @@ function normalizarObra(d: DadosObra) {
   return r;
 }
 
-export async function criarObra(ex: Executor, d: DadosObra, usuarioId: string) {
+/** Cadastra a obra na organização `organizacaoId` (o cabeçalho, se escolhido, tem de ser dela). */
+export async function criarObra(ex: Executor, d: DadosObra, usuarioId: string, organizacaoId: string) {
   const o = normalizarObra(d);
+  if (o.cabecalhoId) await exigirDaOrganizacao(ex, "cabecalho", o.cabecalhoId, organizacaoId, ErroOrcamento);
   const id = crypto.randomUUID();
   await ex.transacao([
     {
-      sql: `INSERT INTO obra (id, nome, codigo, processo, descricao, endereco, municipio, orgao_solicitante, uf, cabecalho_id, criado_por_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11)`,
-      params: [id, o.nome, o.codigo, o.processo, o.descricao, o.endereco, o.municipio, o.orgaoSolicitante, o.uf, o.cabecalhoId, usuarioId],
+      sql: `INSERT INTO obra (id, nome, codigo, processo, descricao, endereco, municipio, orgao_solicitante, uf, cabecalho_id, criado_por_id, organizacao_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12)`,
+      params: [id, o.nome, o.codigo, o.processo, o.descricao, o.endereco, o.municipio, o.orgaoSolicitante, o.uf, o.cabecalhoId, usuarioId, organizacaoId],
     },
-    comandoAuditoria({ usuarioId, acao: "OBRA_CRIADA", entidade: "obra", entidadeId: id, depois: o }),
+    comandoAuditoria({ usuarioId, acao: "OBRA_CRIADA", entidade: "obra", entidadeId: id, depois: { ...o, organizacaoId } }),
   ]);
   return id;
 }
 
-export async function lerObra(ex: Executor, id: string) {
+export async function lerObra(ex: Executor, id: string, organizacaoId: string) {
   const [o] = await ex.consulta<{ [K in keyof DadosObra]-?: K extends "nome" | "uf" ? string : string | null } & { id: string; orcamentos: number }>(
     `SELECT id, nome, codigo, processo, descricao, endereco, municipio, orgao_solicitante AS "orgaoSolicitante", uf, cabecalho_id AS "cabecalhoId",
             (SELECT count(*)::int FROM orcamento oc WHERE oc.obra_id = o.id) AS orcamentos
-       FROM obra o WHERE id = $1`,
-    [id],
+       FROM obra o WHERE id = $1 AND organizacao_id = $2`,
+    [id, organizacaoId],
   );
   if (!o) throw new ErroOrcamento("Obra não encontrada.");
   return o;
@@ -298,13 +302,15 @@ export async function lerObra(ex: Executor, id: string) {
  * Altera os dados cadastrais da obra. `antes` são os dados que o usuário abriu
  * para editar: se outra pessoa alterou a obra nesse meio-tempo, nada é gravado.
  */
-export async function alterarObra(ex: Executor, id: string, antes: DadosObra, depois: DadosObra, usuarioId: string) {
+export async function alterarObra(ex: Executor, id: string, antes: DadosObra, depois: DadosObra, usuarioId: string, organizacaoId: string) {
   const a = normalizarObra(antes);
   const o = normalizarObra(depois);
+  await exigirDaOrganizacao(ex, "obra", id, organizacaoId, ErroOrcamento);
+  if (o.cabecalhoId) await exigirDaOrganizacao(ex, "cabecalho", o.cabecalhoId, organizacaoId, ErroOrcamento);
   await ex.transacao([
     {
-      sql: `SELECT imp_exigir(EXISTS (SELECT 1 FROM obra WHERE id = $1 FOR UPDATE), 'Obra não encontrada.')`,
-      params: [id],
+      sql: `SELECT imp_exigir(EXISTS (SELECT 1 FROM obra WHERE id = $1 AND organizacao_id = $2 FOR UPDATE), 'Obra não encontrada.')`,
+      params: [id, organizacaoId],
     },
     {
       sql: `SELECT imp_exigir((SELECT (nome, codigo, processo, descricao, endereco, municipio, orgao_solicitante, cabecalho_id::text) IS NOT DISTINCT FROM ($2, $3, $4, $5, $6, $7, $8, $9)
@@ -358,10 +364,10 @@ export interface LinhaOrcamento {
  * Obras e orçamentos. `busca` filtra (sem diferenciar acentos/maiúsculas) por
  * nome, código/número ou processo da obra, e por código ou título do orçamento.
  */
-export async function listarOrcamentos(ex: Executor, busca?: string | null): Promise<LinhaOrcamento[]> {
+export async function listarOrcamentos(ex: Executor, organizacaoId: string, busca?: string | null): Promise<LinhaOrcamento[]> {
   const termos = (busca ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
     .split(/\s+/).map((t) => t.replace(/[%_\\]/g, "")).filter(Boolean).slice(0, 8);
-  const params: unknown[] = [];
+  const params: unknown[] = [organizacaoId];
   const conds = termos.map((t) => {
     params.push(`%${t}%`);
     return `lower(f_unaccent(concat_ws(' ', o.nome, o.codigo, o.processo, oc.codigo, oc.titulo))) LIKE $${params.length}`;
@@ -379,7 +385,7 @@ export async function listarOrcamentos(ex: Executor, busca?: string | null): Pro
        LEFT JOIN LATERAL (SELECT * FROM orcamento_revisao r WHERE r.orcamento_id = oc.id ORDER BY r.numero DESC LIMIT 1) u ON true
        LEFT JOIN LATERAL (SELECT r.criado_por_id FROM orcamento_revisao r WHERE r.orcamento_id = oc.id ORDER BY r.numero LIMIT 1) r1 ON true
        LEFT JOIN usuario cu ON cu.id = r1.criado_por_id
-      ${conds.length ? `WHERE ${conds.join(" AND ")}` : ""}
+      WHERE o.organizacao_id = $1${conds.length ? ` AND ${conds.join(" AND ")}` : ""}
       ORDER BY o.nome, oc.titulo`,
     params,
   );
@@ -588,7 +594,7 @@ export async function carregarRevisao(ex: Executor, revisaoId: string): Promise<
 async function divergenciasBdi(ex: Executor, r: { bdiPerfilId: string | null; bdiPercentual: string | null }, itens: Pick<LinhaItem, "bdiPerfilId" | "bdiPercentual">[]): Promise<DivergenciaBdi[]> {
   const usados = new Set([r.bdiPerfilId, ...itens.map((i) => i.bdiPerfilId)].filter((x): x is string => !!x));
   if (!usados.size) return [];
-  const perfis = (await listarPerfis(ex)).filter((p) => usados.has(p.id));
+  const perfis = (await listarPerfis(ex, false, null)).filter((p) => usados.has(p.id));
   const out: DivergenciaBdi[] = [];
   for (const p of perfis) {
     const atual = dec(p.bdiAplicado);
@@ -605,7 +611,7 @@ async function divergenciasBdi(ex: Executor, r: { bdiPerfilId: string | null; bd
 export async function atualizarBdi(ex: Executor, revisaoId: string, versao: number, usuarioId: string) {
   const r = await dadosRevisao(ex, revisaoId);
   const [rev] = await ex.consulta<{ bdi_perfil_id: string | null }>(`SELECT bdi_perfil_id FROM orcamento_revisao WHERE id = $1`, [revisaoId]);
-  const perfis = new Map((await listarPerfis(ex)).map((p) => [p.id, p.bdiAplicado]));
+  const perfis = new Map((await listarPerfis(ex, false, null)).map((p) => [p.id, p.bdiAplicado]));
   const global = rev.bdi_perfil_id ? perfis.get(rev.bdi_perfil_id) ?? r.bdi_percentual : r.bdi_percentual;
   const itens = await ex.consulta<{ id: string; quantidade: string; custo_unitario: string; bdi_perfil_id: string | null; bdi_informado: boolean; bdi_percentual: string; unidade: string; referencia_preco: string | null }>(
     `SELECT id, quantidade::text, custo_unitario::text, bdi_perfil_id, bdi_informado, bdi_percentual::text, unidade, referencia_preco FROM item_orcamento WHERE revisao_id = $1`, [revisaoId],
@@ -1147,7 +1153,7 @@ export async function perfisDaRevisao(ex: Executor, revisaoId: string) {
       UNION SELECT DISTINCT bdi_perfil_id FROM item_orcamento WHERE revisao_id = $1 AND bdi_perfil_id IS NOT NULL`,
     [revisaoId],
   );
-  const todos = await listarPerfis(ex);
+  const todos = await listarPerfis(ex, false, null);
   return todos.filter((p) => ids.some((i) => i.id === p.id))
     .map((p) => ({ id: p.id, nome: p.nome, descricao: p.descricao, percentualInformado: p.percentualInformado, formula: p.formula, parcelas: p.parcelas, bdiCalculado: p.bdiCalculado, bdiAplicado: p.bdiAplicado }));
 }
@@ -1269,6 +1275,11 @@ export async function duplicarOrcamento(ex: Executor, revisaoId: string, d: { ti
   );
   if (!o) throw new ErroOrcamento("Revisão não encontrada.");
   if (d.titulo.trim().length < 2) throw new ErroOrcamento("Informe o título da cópia.");
+  // a cópia fica na mesma organização: outra obra, só se for da organização da original
+  if (d.obraId && d.obraId !== o.obra_id) {
+    const [org] = await ex.consulta<{ org: string }>(`SELECT organizacao_id AS org FROM obra WHERE id = $1`, [o.obra_id]);
+    await exigirDaOrganizacao(ex, "obra", d.obraId, org?.org ?? null, ErroOrcamento);
+  }
   const bases = await basesDaRevisao(ex, revisaoId);
   const orcamentoId = crypto.randomUUID();
   const novaId = crypto.randomUUID();

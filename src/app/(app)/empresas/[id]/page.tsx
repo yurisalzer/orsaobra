@@ -12,7 +12,7 @@ export default async function PaginaEmpresa({ params }: { params: Promise<{ id: 
   const u = await exigirUsuario("MEDICOES_VER");
   const { id } = await params;
   if (!z.string().uuid().safeParse(id).success) notFound();
-  const e = await carregarEmpresa(await executor(), id).catch((err) => { if (err instanceof ErroEmpresa) return null; throw err; });
+  const e = await carregarEmpresa(await executor(), id, u.organizacaoId).catch((err) => { if (err instanceof ErroEmpresa) return null; throw err; });
   if (!e) notFound();
   return (
     <div className="space-y-4">

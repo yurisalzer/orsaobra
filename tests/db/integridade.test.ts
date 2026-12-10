@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { Prisma } from "@prisma/client";
 import { criarFonteERegime, limparBanco, prisma } from "./ajuda";
+import { ORGANIZACAO_PADRAO_ID } from "@/lib/organizacoes/padrao";
 
 beforeEach(limparBanco);
 afterAll(() => prisma.$disconnect());
@@ -85,7 +86,7 @@ describe("orçamento fechado", () => {
   it("revisão fechada não aceita alterações em itens, etapas nem nela mesma", async () => {
     const { fonte } = await criarFonteERegime();
     const it0 = await prisma.itemReferencia.create({ data: { fonteId: fonte.id, tipo: "COMPOSICAO", codigo: "92873" } });
-    const obra = await prisma.obra.create({ data: { nome: "Escola" } });
+    const obra = await prisma.obra.create({ data: { nome: "Escola", organizacaoId: ORGANIZACAO_PADRAO_ID } });
     const orc = await prisma.orcamento.create({ data: { obraId: obra.id, titulo: "Reforma" } });
     const rev = await prisma.orcamentoRevisao.create({ data: { orcamentoId: orc.id, numero: 1 } });
     const etapa = await prisma.etapa.create({ data: { revisaoId: rev.id, ordem: 1, titulo: "Serviços preliminares" } });

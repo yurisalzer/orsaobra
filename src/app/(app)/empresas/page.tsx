@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function PaginaEmpresas({ searchParams }: { searchParams: Promise<{ busca?: string }> }) {
   const u = await exigirUsuario("MEDICOES_VER");
   const { busca = "" } = await searchParams;
-  const empresas = await listarEmpresas(await executor(), busca.slice(0, 100));
+  const empresas = await listarEmpresas(await executor(), u.organizacaoId, busca.slice(0, 100));
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">

@@ -14,9 +14,9 @@ export default async function PaginaNovoContrato({ searchParams }: { searchParam
   const { revisao } = await searchParams;
   const ex = await executor();
   // só os orçamentos que o usuário pode abrir
-  const [todas, liberados] = await Promise.all([revisoesParaContrato(ex), idsComAcesso(ex, "orcamento", u)]);
+  const [todas, liberados] = await Promise.all([revisoesParaContrato(ex, u.organizacaoId), idsComAcesso(ex, "orcamento", u)]);
   const revisoes = todas.filter((r) => !liberados || liberados.has(r.orcamentoId));
-  const [empresas, regimes] = await Promise.all([empresasParaContrato(ex), listarRegimes(ex)]);
+  const [empresas, regimes] = await Promise.all([empresasParaContrato(ex, u.organizacaoId), listarRegimes(ex)]);
   return (
     <div className="space-y-4">
       <div>

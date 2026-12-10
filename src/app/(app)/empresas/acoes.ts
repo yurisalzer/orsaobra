@@ -8,10 +8,10 @@ import { alterarEmpresa, criarEmpresa, definirEmpresaAtiva, ErroEmpresa, type Da
 
 type Resultado<T> = { ok: true; dados: T } | { ok: false; erro: string };
 
-async function executar<T>(f: (usuarioId: string) => Promise<T>): Promise<Resultado<T>> {
+async function executar<T>(f: (usuarioId: string, org: string) => Promise<T>): Promise<Resultado<T>> {
   try {
     const u = await exigirPermissao("MEDICOES_EDITAR");
-    const dados = await f(u.id);
+    const dados = await f(u.id, u.organizacaoId);
     revalidatePath("/empresas");
     return { ok: true, dados };
   } catch (e) {
@@ -36,13 +36,13 @@ const dados = z.object({
 });
 
 export async function acaoCriarEmpresa(d: DadosEmpresa) {
-  return executar(async (u) => criarEmpresa(await executor(), dados.parse(d), u));
+  return executar(async (u, org) => criarEmpresa(await executor(), dados.parse(d), u, org));
 }
 
 export async function acaoAlterarEmpresa(id: string, versao: number, d: DadosEmpresa) {
-  return executar(async (u) => alterarEmpresa(await executor(), z.string().uuid().parse(id), z.number().int().parse(versao), dados.parse(d), u));
+  return executar(async (u, org) => alterarEmpresa(await executor(), z.string().uuid().parse(id), z.number().int().parse(versao), dados.parse(d), u, org));
 }
 
 export async function acaoAtivarEmpresa(id: string, ativo: boolean) {
-  return executar(async (u) => definirEmpresaAtiva(await executor(), z.string().uuid().parse(id), z.boolean().parse(ativo), u));
+  return executar(async (u, org) => definirEmpresaAtiva(await executor(), z.string().uuid().parse(id), z.boolean().parse(ativo), u, org));
 }

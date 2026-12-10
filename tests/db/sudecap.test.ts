@@ -9,6 +9,7 @@ import { montarRelatorio } from "@/lib/relatorios/montar";
 import { arquivo } from "../importacao/ajuda";
 import { prisma } from "./ajuda";
 import { carregarAmostras, importarPublicar } from "./carga";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 const DIR = path.join(__dirname, "../fixtures/sudecap");
 let ex: Executor;
@@ -38,7 +39,7 @@ describe("SUDECAP-BH no banco", () => {
   });
 
   it("orçamento onerado e desonerado; relatório de composição com os consumos publicados", async () => {
-    const obra = await criarObra(ex, { nome: "Canteiro BH", uf: "MG" }, u);
+    const obra = await criarObra(ex, { nome: "Canteiro BH", uf: "MG" }, u, ORG);
     const orcar = async (regime: "SEM_DESONERACAO" | "COM_DESONERACAO") => {
       const o = await criarOrcamento(ex, { obraId: obra, titulo: `Lavabo ${regime}`, bases: [{ baseRevisaoId: rev, regime }] }, u);
       let v = (await carregarRevisao(ex, o.revisaoId)).revisao.versao;

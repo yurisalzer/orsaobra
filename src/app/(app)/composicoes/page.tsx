@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Composicoes() {
   const u = await exigirUsuario("CONSULTA");
-  const lista = await listarProprios(await executor());
+  const lista = await listarProprios(await executor(), u.organizacaoId);
   const pode = temPermissao(u, "COMPOSICOES");
   return (
     <div className="space-y-5">

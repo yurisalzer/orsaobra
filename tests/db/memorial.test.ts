@@ -11,6 +11,7 @@ import { definicaoPdfMemorial } from "@/lib/relatorios/memorial-pdf";
 import { categoriaDoItem, porExtenso } from "@/lib/relatorios/memorial-textos";
 import { prisma } from "./ajuda";
 import { carregarAmostras } from "./carga";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 let ex: Executor;
 let u: string;
@@ -26,11 +27,11 @@ beforeAll(async () => {
   const c = await carregarAmostras(ex);
   u = c.usuarioId;
   rev = c.revisoes;
-  const perfil = await salvarPerfil(ex, { nome: "BDI memorial", parcelas: [{ tipo: "L", nome: "Lucro", percentual: "10" }] }, u);
+  const perfil = await salvarPerfil(ex, { nome: "BDI memorial", parcelas: [{ tipo: "L", nome: "Lucro", percentual: "10" }] }, u, ORG);
   const obra = await criarObra(ex, {
     nome: "Creche do Parque", codigo: "0001", processo: "SEI-0001/2026", endereco: "Rua A, 10", municipio: "Macaé", orgaoSolicitante: "Defesa Civil",
     descricao: "Contratação de empresa especializada para reforma da creche do Parque, com fornecimento de mão de obra, materiais e equipamentos.",
-  }, u);
+  }, u, ORG);
   const o = await criarOrcamento(ex, { obraId: obra, titulo: "Reforma da creche", bdiPerfilId: perfil, bases: [{ baseRevisaoId: rev.EMOP, regime: "SEM_DESONERACAO" }, { baseRevisaoId: rev.SINAPI, regime: "SEM_DESONERACAO" }] }, u);
   r1 = o.revisaoId;
   const e1 = await criarEtapa(ex, r1, v, { titulo: "Serviços preliminares" }, u); v = e1.versao;

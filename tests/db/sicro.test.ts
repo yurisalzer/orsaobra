@@ -8,6 +8,7 @@ import { arquivo, SICRO_XLSX } from "../importacao/ajuda";
 import { prisma } from "./ajuda";
 import { carregarAmostras, importarPublicar } from "./carga";
 import { listarBases } from "@/lib/importacao/consultas";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 let ex: Executor;
 let u: string;
@@ -49,7 +50,7 @@ describe("SICRO no banco", () => {
   });
 
   it("orçamento com SICRO + EMOP; relatórios mostram a composição publicada pelo DNIT", async () => {
-    const obra = await criarObra(ex, { nome: "Rodovia RJ-000" }, u);
+    const obra = await criarObra(ex, { nome: "Rodovia RJ-000" }, u, ORG);
     const o = await criarOrcamento(ex, { obraId: obra, titulo: "Pontes", bases: [{ baseRevisaoId: rev.SICRO, regime: "SEM_DESONERACAO" }, { baseRevisaoId: rev.EMOP, regime: "SEM_DESONERACAO" }] }, u);
     let v = (await carregarRevisao(ex, o.revisaoId)).revisao.versao;
     const et = await criarEtapa(ex, o.revisaoId, v, { titulo: "Aparelhos de apoio" }, u); v = et.versao;
@@ -86,7 +87,7 @@ describe("SICRO no banco", () => {
   });
 
   it("orçamento com desoneração: composição SICRO fica recusada com o motivo", async () => {
-    const obra = await criarObra(ex, { nome: "Rodovia RJ-001" }, u);
+    const obra = await criarObra(ex, { nome: "Rodovia RJ-001" }, u, ORG);
     const o = await criarOrcamento(ex, { obraId: obra, titulo: "Com desoneração", bases: [{ baseRevisaoId: rev.SICRO, regime: "COM_DESONERACAO" }] }, u);
     let v = (await carregarRevisao(ex, o.revisaoId)).revisao.versao;
     const et = await criarEtapa(ex, o.revisaoId, v, { titulo: "Etapa única" }, u); v = et.versao;

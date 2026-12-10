@@ -46,13 +46,17 @@ export function bdiDoPerfil(p: { percentualInformado: string | null; formula?: s
   return { exato, aplicado: arredondar(exato, 2) };
 }
 
-export async function listarPerfis(ex: Executor, apenasAtivos = false): Promise<PerfilBdi[]> {
+/**
+ * Perfis de BDI da organização. `null` = de todas (só para localizar perfis
+ * por id já conferidos — nunca para mostrar listas).
+ */
+export async function listarPerfis(ex: Executor, apenasAtivos: boolean, organizacaoId: string | null): Promise<PerfilBdi[]> {
   const linhas = await ex.consulta<{ id: string; nome: string; descricao: string | null; percentual_informado: string | null; formula: string | null; ativo: boolean; parcelas: ParcelaPerfil[] | null; em_uso: number }>(
     `SELECT p.id, p.nome, p.descricao, p.percentual_informado::text, p.formula, p.ativo,
             (SELECT jsonb_agg(jsonb_build_object('tipo', x.tipo, 'nome', x.nome, 'percentual', x.percentual::text) ORDER BY x.ordem) FROM bdi_parcela x WHERE x.perfil_id = p.id) AS parcelas,
             ((SELECT count(*) FROM orcamento_revisao r WHERE r.bdi_perfil_id = p.id) + (SELECT count(*) FROM item_orcamento i WHERE i.bdi_perfil_id = p.id))::int AS em_uso
-       FROM bdi_perfil p WHERE ($1::boolean = false OR p.ativo) ORDER BY p.nome`,
-    [apenasAtivos],
+       FROM bdi_perfil p WHERE ($1::boolean = false OR p.ativo) AND ($2::uuid IS NULL OR p.organizacao_id = $2::uuid) ORDER BY p.nome`,
+    [apenasAtivos, organizacaoId],
   );
   return linhas.map((l) => {
     const parcelas = l.parcelas ?? [];
@@ -68,6 +72,7 @@ export async function salvarPerfil(
   ex: Executor,
   d: { id?: string | null; nome: string; descricao?: string | null; percentualInformado?: string | null; formula?: string | null; parcelas: { tipo: TipoParcelaBdi; nome: string; percentual: string }[] },
   usuarioId: string,
+  organizacaoId: string,
 ): Promise<string> {
   const nome = d.nome.trim();
   if (nome.length < 2) throw new ErroBdi("Informe o nome do perfil.");
@@ -92,7 +97,13 @@ export async function salvarPerfil(
       else calcularBdi(parcelas);
     } catch (e) { throw new ErroBdi(e instanceof ErroFormulaBdi ? `Fórmula do BDI: ${e.message}` : (e as Error).message); }
   }
-  const dup = await ex.consulta<{ id: string }>(`SELECT id FROM bdi_perfil WHERE lower(nome) = lower($1) AND id IS DISTINCT FROM $2::uuid`, [nome, d.id ?? null]);
+  if (d.id) {
+    const [dono] = await ex.consulta<{ ok: boolean }>(`SELECT organizacao_id = $2 AS ok FROM bdi_perfil WHERE id = $1`, [d.id, organizacaoId]);
+    if (!dono?.ok) throw new ErroBdi("Perfil de BDI não encontrado.");
+  }
+  const dup = await ex.consulta<{ id: string }>(
+    `SELECT id FROM bdi_perfil WHERE organizacao_id = $3 AND lower(nome) = lower($1) AND id IS DISTINCT FROM $2::uuid`, [nome, d.id ?? null, organizacaoId],
+  );
   if (dup.length) throw new ErroBdi("Já existe perfil com esse nome.");
   if (d.id) {
     const [uso] = await ex.consulta<{ n: number }>(
@@ -104,10 +115,13 @@ export async function salvarPerfil(
   const id = d.id ?? crypto.randomUUID();
   const cmds: Comando[] = d.id
     ? [
-        { sql: `UPDATE bdi_perfil SET nome = $2, descricao = $3, percentual_informado = $4::numeric, formula = $5 WHERE id = $1`, params: [id, nome, d.descricao ?? null, informado, formula] },
+        { sql: `UPDATE bdi_perfil SET nome = $2, descricao = $3, percentual_informado = $4::numeric, formula = $5 WHERE id = $1 AND organizacao_id = $6`, params: [id, nome, d.descricao ?? null, informado, formula, organizacaoId] },
         { sql: `DELETE FROM bdi_parcela WHERE perfil_id = $1`, params: [id] },
       ]
-    : [{ sql: `INSERT INTO bdi_perfil (id, nome, descricao, percentual_informado, formula) VALUES ($1, $2, $3, $4::numeric, $5)`, params: [id, nome, d.descricao ?? null, informado, formula] }];
+    : [{
+        sql: `INSERT INTO bdi_perfil (id, nome, descricao, percentual_informado, formula, organizacao_id) VALUES ($1, $2, $3, $4::numeric, $5, $6)`,
+        params: [id, nome, d.descricao ?? null, informado, formula, organizacaoId],
+      }];
   if (parcelas.length) {
     cmds.push({
       sql: `INSERT INTO bdi_parcela (perfil_id, tipo, nome, percentual, ordem)
@@ -120,9 +134,11 @@ export async function salvarPerfil(
   return id;
 }
 
-export async function arquivarPerfil(ex: Executor, id: string, ativo: boolean, usuarioId: string) {
+export async function arquivarPerfil(ex: Executor, id: string, ativo: boolean, usuarioId: string, organizacaoId: string) {
+  const [p] = await ex.consulta<{ id: string }>(`SELECT id FROM bdi_perfil WHERE id = $1 AND organizacao_id = $2`, [id, organizacaoId]);
+  if (!p) throw new ErroBdi("Perfil de BDI não encontrado.");
   await ex.transacao([
-    { sql: `UPDATE bdi_perfil SET ativo = $2 WHERE id = $1`, params: [id, ativo] },
+    { sql: `UPDATE bdi_perfil SET ativo = $2 WHERE id = $1 AND organizacao_id = $3`, params: [id, ativo, organizacaoId] },
     comandoAuditoria({ usuarioId, acao: ativo ? "BDI_REATIVADO" : "BDI_ARQUIVADO", entidade: "bdi_perfil", entidadeId: id }),
   ]);
 }

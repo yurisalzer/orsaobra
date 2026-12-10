@@ -12,7 +12,7 @@ export default async function Orcamentos({ searchParams }: { searchParams: Promi
   const u = await exigirUsuario("ORCAMENTOS_VER");
   const busca = ((await searchParams).q ?? "").slice(0, 120).trim();
   const ex = await executor();
-  const [lista, liberados] = await Promise.all([listarOrcamentos(ex, busca), idsComAcesso(ex, "orcamento", u)]);
+  const [lista, liberados] = await Promise.all([listarOrcamentos(ex, u.organizacaoId, busca), idsComAcesso(ex, "orcamento", u)]);
   const abre = (id: string | null) => !!id && (!liberados || liberados.has(id));
   const editor = temPermissao(u, "ORCAMENTOS_EDITAR");
   const quem = { id: u.id, administrador: temPermissao(u, "USUARIOS") };

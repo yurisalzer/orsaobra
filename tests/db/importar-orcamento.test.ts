@@ -8,6 +8,7 @@ import { RELATORIOS } from "@/lib/relatorios/documento";
 import { montarRelatorio } from "@/lib/relatorios/montar";
 import { prisma } from "./ajuda";
 import { carregarAmostras } from "./carga";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 let ex: Executor;
 let u: string;
@@ -23,7 +24,7 @@ beforeAll(async () => {
   const c = await carregarAmostras(ex);
   u = c.usuarioId;
   rev = c.revisoes;
-  const obra = await criarObra(ex, { nome: "Creche Modelo", codigo: "OB-77", processo: "SEI-77/2026", endereco: "Rua B, 2", municipio: "Niterói", orgaoSolicitante: "SME" }, u);
+  const obra = await criarObra(ex, { nome: "Creche Modelo", codigo: "OB-77", processo: "SEI-77/2026", endereco: "Rua B, 2", municipio: "Niterói", orgaoSolicitante: "SME" }, u, ORG);
   const o = await criarOrcamento(ex, { obraId: obra, codigo: "0007", titulo: "Reforma da creche", bases: bases() }, u);
   original = o.revisaoId;
   let v = 1;
@@ -63,12 +64,12 @@ async function importar(grade: Parameters<typeof analisarGrade>[0], continuacao:
   const a = analisarGrade(grade);
   const linhas = lerLinhas(grade, a.cabecalho, a.mapa, { continuacao });
   const est = montarEstrutura(linhas);
-  const cands = await conferirCodigos(ex, bases(), est.itens.map((i) => i.codigo ?? ""));
+  const cands = await conferirCodigos(ex, bases(), est.itens.map((i) => i.codigo ?? ""), ORG);
   const escolher = (codigo: string, fonte: string | null) => {
     const cs = cands.filter((c) => c.consulta === codigo.toUpperCase() && c.custo);
     return (fonte ? cs.find((c) => c.fonte === fonteCitada(fonte)) : null) ?? (cs.length === 1 ? cs[0] : null);
   };
-  const obra = await criarObra(ex, { nome: a.dados.obraNome ?? "Obra importada", codigo: a.dados.obraCodigo, processo: a.dados.processo, endereco: a.dados.endereco, orgaoSolicitante: a.dados.orgaoSolicitante }, u);
+  const obra = await criarObra(ex, { nome: a.dados.obraNome ?? "Obra importada", codigo: a.dados.obraCodigo, processo: a.dados.processo, endereco: a.dados.endereco, orgaoSolicitante: a.dados.orgaoSolicitante }, u, ORG);
   const o = await criarOrcamento(ex, { obraId: obra, codigo: a.dados.codigoOrcamento, titulo: a.dados.titulo ?? arquivo, bases: bases() }, u);
   const et = await criarEtapasImportadas(ex, o.revisaoId, 1, est.etapas, { arquivo, linhas: grade.length, itens: est.itens.length }, u);
   const r = await importarItens(ex, o.revisaoId, et.versao, est.itens.map((i) => ({
@@ -79,7 +80,7 @@ async function importar(grade: Parameters<typeof analisarGrade>[0], continuacao:
 
 describe("importar orçamento", () => {
   it("confere códigos nas bases escolhidas: EMOP sem sufixo, código inexistente, custo da base", async () => {
-    const c = await conferirCodigos(ex, bases(), ["01.001.0001", "104658", " 104658 ", "999999", "36178"]);
+    const c = await conferirCodigos(ex, bases(), ["01.001.0001", "104658", " 104658 ", "999999", "36178"], ORG);
     const de = (q: string) => c.filter((x) => x.consulta === q);
     // EMOP sem o sufixo: as variações existentes; a do regime escolhido tem preço
     expect(de("01.001.0001").filter((x) => x.custo).map((x) => x.codigo)).toEqual(["01.001.0001-0"]);
@@ -105,7 +106,7 @@ describe("importar orçamento", () => {
   }
 
   it("itens sem preço na base do orçamento não são gravados e voltam como falha", async () => {
-    const obra = await criarObra(ex, { nome: "Obra falhas" }, u);
+    const obra = await criarObra(ex, { nome: "Obra falhas" }, u, ORG);
     const o = await criarOrcamento(ex, { obraId: obra, titulo: "Só EMOP", bases: [bases()[0]] }, u);
     const et = await criarEtapasImportadas(ex, o.revisaoId, 1, [{ chave: "e1", titulo: "Etapa única", paiChave: null }], { arquivo: "x.xlsx", linhas: 3, itens: 2 }, u);
     const r = await importarItens(ex, o.revisaoId, et.versao, [
@@ -121,7 +122,7 @@ describe("importar orçamento", () => {
   });
 
   it("item não encontrado entra com preço informado: editável, fora do recálculo pelas bases, nos relatórios e trocável por código da base", async () => {
-    const obra = await criarObra(ex, { nome: "Obra informados" }, u);
+    const obra = await criarObra(ex, { nome: "Obra informados" }, u, ORG);
     const o = await criarOrcamento(ex, { obraId: obra, titulo: "Com itens informados", bases: bases() }, u);
     const et = await criarEtapasImportadas(ex, o.revisaoId, 1, [{ chave: "e1", titulo: "Etapa única", paiChave: null }], { arquivo: "prefeitura.xlsx", linhas: 3, itens: 3 }, u);
     const r = await importarItens(ex, o.revisaoId, et.versao, [

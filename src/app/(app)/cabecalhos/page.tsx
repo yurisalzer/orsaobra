@@ -6,8 +6,8 @@ import { ListaCabecalhos } from "./ListaCabecalhos";
 export const dynamic = "force-dynamic";
 
 export default async function PaginaCabecalhos() {
-  await exigirUsuario("CABECALHOS");
-  const lista = await listarCabecalhos(await executor());
+  const u = await exigirUsuario("CABECALHOS");
+  const lista = await listarCabecalhos(await executor(), u.organizacaoId);
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Cabeçalhos dos relatórios</h1>

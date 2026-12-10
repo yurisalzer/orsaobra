@@ -10,6 +10,7 @@ import { precificar, type ContextoPreco } from "@/lib/referencia/precificacao";
 import { ErroProprio, listarProprios, registrarCotacao, salvarComposicaoPropria, salvarInsumoProprio } from "@/lib/referencia/proprios";
 import { arquivo, EMOP_DBFS, SINAPI_ZIP } from "../importacao/ajuda";
 import { limparBanco, prisma } from "./ajuda";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 let ex: Executor;
 let usuarioId: string;
@@ -104,7 +105,7 @@ describe("detalhe do item", () => {
     expect(a?.linhas[0]).toMatchObject({ codigo: "88316", tipo: "COMPOSICAO", coeficiente: "1.2790000000" });
     // insumo não tem analítica: nada é inventado
     expect(await analiticaOficial(ex, await idDe("37600"), revs.SINAPI, "SEM_DESONERACAO")).toBeNull();
-    const usado = await usadoEm(ex, await idDe("88316"), revs.SINAPI);
+    const usado = await usadoEm(ex, await idDe("88316"), revs.SINAPI, ORG);
     expect(usado.map((u) => u.codigo)).toContain("104658");
     expect((await cabecalhoItem(ex, id, revs.SINAPI))?.descricao).toMatch(/^PISO PODOTÁTIL/);
   });
@@ -135,14 +136,14 @@ describe("precificação", () => {
 
 describe("itens e composições próprios", () => {
   it("cotação por data, composição mista (SINAPI + EMOP + próprio) com valor exato", async () => {
-    const ins = await salvarInsumoProprio(ex, { codigo: "P-INS-01", descricao: "Locação de andaime (cotação)", unidade: "MES" }, usuarioId);
-    await registrarCotacao(ex, { itemId: ins, data: "2026-08-15", valor: "100,00", fonteCotacao: "Fornecedor A" }, usuarioId);
-    await registrarCotacao(ex, { itemId: ins, data: "2026-09-20", valor: "123,4567", fonteCotacao: "Fornecedor B" }, usuarioId);
+    const ins = await salvarInsumoProprio(ex, { codigo: "P-INS-01", descricao: "Locação de andaime (cotação)", unidade: "MES" }, usuarioId, ORG);
+    await registrarCotacao(ex, { itemId: ins, data: "2026-08-15", valor: "100,00", fonteCotacao: "Fornecedor A" }, usuarioId, ORG);
+    await registrarCotacao(ex, { itemId: ins, data: "2026-09-20", valor: "123,4567", fonteCotacao: "Fornecedor B" }, usuarioId, ORG);
     const [s, e] = [await idDe("104658"), await idDe("01.001.0001-0")];
     const comp = await salvarComposicaoPropria(ex, {
       codigo: "P-COMP-01", descricao: "Serviço próprio misto", unidade: "UN",
       componentes: [{ itemId: s, coeficiente: "0,5" }, { itemId: e, coeficiente: "2" }, { itemId: ins, coeficiente: "0.0000001" }],
-    }, usuarioId);
+    }, usuarioId, ORG);
     const r = await precificar(ex, [comp, ins], ctx("SEM_DESONERACAO", "SEM_DESONERACAO", "2026-09-30"));
     const ps = (await precificar(ex, [s], ctx())).get(s)!.valor!;
     const esperado = ps.times("0.5").plus(dec("211.97").times(2)).plus(dec("123.4567").times("0.0000001"));
@@ -152,42 +153,42 @@ describe("itens e composições próprios", () => {
     // data anterior usa a cotação vigente naquela data
     expect((await precificar(ex, [ins], ctx("SEM_DESONERACAO", "SEM_DESONERACAO", "2026-09-01"))).get(ins)?.valor?.toString()).toBe("100");
     // componente sem preço → pendência explicada
-    const semCusto = await salvarComposicaoPropria(ex, { codigo: "P-COMP-02", descricao: "Usa composição sem custo", unidade: "UN", componentes: [{ itemId: await idDe("105006"), coeficiente: "1" }] }, usuarioId);
+    const semCusto = await salvarComposicaoPropria(ex, { codigo: "P-COMP-02", descricao: "Usa composição sem custo", unidade: "UN", componentes: [{ itemId: await idDe("105006"), coeficiente: "1" }] }, usuarioId, ORG);
     expect((await precificar(ex, [semCusto], ctx())).get(semCusto)?.pendencia).toMatch(/SINAPI 105006/);
   });
 
   it("composição própria pode conter outra própria; ciclo é recusado", async () => {
-    const a = await salvarComposicaoPropria(ex, { codigo: "CICLO-A", descricao: "Composição A", unidade: "UN", componentes: [{ itemId: await idDe("01.001.0001-0"), coeficiente: "1" }] }, usuarioId);
-    const b = await salvarComposicaoPropria(ex, { codigo: "CICLO-B", descricao: "Composição B", unidade: "UN", componentes: [{ itemId: a, coeficiente: "2" }] }, usuarioId);
+    const a = await salvarComposicaoPropria(ex, { codigo: "CICLO-A", descricao: "Composição A", unidade: "UN", componentes: [{ itemId: await idDe("01.001.0001-0"), coeficiente: "1" }] }, usuarioId, ORG);
+    const b = await salvarComposicaoPropria(ex, { codigo: "CICLO-B", descricao: "Composição B", unidade: "UN", componentes: [{ itemId: a, coeficiente: "2" }] }, usuarioId, ORG);
     expect((await precificar(ex, [b], ctx())).get(b)?.valor?.toString()).toBe("423.94");
-    await expect(salvarComposicaoPropria(ex, { itemId: a, codigo: "CICLO-A", descricao: "Composição A", unidade: "UN", componentes: [{ itemId: b, coeficiente: "1" }] }, usuarioId))
+    await expect(salvarComposicaoPropria(ex, { itemId: a, codigo: "CICLO-A", descricao: "Composição A", unidade: "UN", componentes: [{ itemId: b, coeficiente: "1" }] }, usuarioId, ORG))
       .rejects.toThrow(/circular entre composições: CICLO-A → CICLO-B → CICLO-A/);
-    await expect(salvarComposicaoPropria(ex, { itemId: a, codigo: "CICLO-A", descricao: "Composição A", unidade: "UN", componentes: [{ itemId: a, coeficiente: "1" }] }, usuarioId))
+    await expect(salvarComposicaoPropria(ex, { itemId: a, codigo: "CICLO-A", descricao: "Composição A", unidade: "UN", componentes: [{ itemId: a, coeficiente: "1" }] }, usuarioId, ORG))
       .rejects.toThrow(/si mesma/);
   });
 
   it("versões preservadas, concorrência e códigos oficiais protegidos", async () => {
     const e = await idDe("01.001.0001-0");
-    const id = await salvarComposicaoPropria(ex, { codigo: "VERS-1", descricao: "Versão 1", unidade: "M2", componentes: [{ itemId: e, coeficiente: "1" }] }, usuarioId);
-    await salvarComposicaoPropria(ex, { itemId: id, versaoEsperada: 1, codigo: "VERS-1", descricao: "Versão 2", unidade: "M2", componentes: [{ itemId: e, coeficiente: "3" }] }, usuarioId);
+    const id = await salvarComposicaoPropria(ex, { codigo: "VERS-1", descricao: "Versão 1", unidade: "M2", componentes: [{ itemId: e, coeficiente: "1" }] }, usuarioId, ORG);
+    await salvarComposicaoPropria(ex, { itemId: id, versaoEsperada: 1, codigo: "VERS-1", descricao: "Versão 2", unidade: "M2", componentes: [{ itemId: e, coeficiente: "3" }] }, usuarioId, ORG);
     expect(await prisma.composicaoVersao.count({ where: { itemId: id } })).toBe(2);
     // memória de cálculo por componente: gravada na versão e mudança só na memória gera nova versão
-    await salvarComposicaoPropria(ex, { itemId: id, versaoEsperada: 2, codigo: "VERS-1", descricao: "Versão 2", unidade: "M2", componentes: [{ itemId: e, coeficiente: "3", memoria: "  1,5 h × 2 (equipe) = 3  " }] }, usuarioId);
+    await salvarComposicaoPropria(ex, { itemId: id, versaoEsperada: 2, codigo: "VERS-1", descricao: "Versão 2", unidade: "M2", componentes: [{ itemId: e, coeficiente: "3", memoria: "  1,5 h × 2 (equipe) = 3  " }] }, usuarioId, ORG);
     const v3 = await prisma.composicaoVersao.findFirstOrThrow({ where: { itemId: id }, orderBy: { criadoEm: "desc" } });
     expect(await prisma.composicaoVersao.count({ where: { itemId: id } })).toBe(3);
     expect((await linhasDaVersao(ex, v3.id, null)).map((l) => l.memoria)).toEqual(["1,5 h × 2 (equipe) = 3"]);
-    await expect(salvarComposicaoPropria(ex, { itemId: id, versaoEsperada: 3, codigo: "VERS-1", descricao: "Versão 2", unidade: "M2", componentes: [{ itemId: e, coeficiente: "3", memoria: "x".repeat(2001) }] }, usuarioId))
+    await expect(salvarComposicaoPropria(ex, { itemId: id, versaoEsperada: 3, codigo: "VERS-1", descricao: "Versão 2", unidade: "M2", componentes: [{ itemId: e, coeficiente: "3", memoria: "x".repeat(2001) }] }, usuarioId, ORG))
       .rejects.toThrow(/2\.000 caracteres/);
     expect(await prisma.itemVersao.count({ where: { itemId: id } })).toBe(2);
-    await expect(salvarComposicaoPropria(ex, { itemId: id, versaoEsperada: 1, codigo: "VERS-1", descricao: "Edição antiga", unidade: "M2", componentes: [{ itemId: e, coeficiente: "9" }] }, usuarioId))
+    await expect(salvarComposicaoPropria(ex, { itemId: id, versaoEsperada: 1, codigo: "VERS-1", descricao: "Edição antiga", unidade: "M2", componentes: [{ itemId: e, coeficiente: "9" }] }, usuarioId, ORG))
       .rejects.toThrow(/alterado por outra pessoa/);
-    await expect(salvarInsumoProprio(ex, { codigo: "02083", descricao: "Tentativa", unidade: "M3" }, usuarioId)).rejects.toThrow(/base oficial EMOP/);
-    await expect(salvarInsumoProprio(ex, { codigo: "VERS-1", descricao: "Duplicado", unidade: "M3" }, usuarioId)).rejects.toThrow(ErroProprio);
-    await expect(salvarComposicaoPropria(ex, { codigo: "X1", descricao: "Coef", unidade: "UN", componentes: [{ itemId: e, coeficiente: "0" }] }, usuarioId)).rejects.toThrow(/Coeficiente inválido/);
-    const lista = await listarProprios(ex);
+    await expect(salvarInsumoProprio(ex, { codigo: "02083", descricao: "Tentativa", unidade: "M3" }, usuarioId, ORG)).rejects.toThrow(/base oficial EMOP/);
+    await expect(salvarInsumoProprio(ex, { codigo: "VERS-1", descricao: "Duplicado", unidade: "M3" }, usuarioId, ORG)).rejects.toThrow(ErroProprio);
+    await expect(salvarComposicaoPropria(ex, { codigo: "X1", descricao: "Coef", unidade: "UN", componentes: [{ itemId: e, coeficiente: "0" }] }, usuarioId, ORG)).rejects.toThrow(/Coeficiente inválido/);
+    const lista = await listarProprios(ex, ORG);
     expect(lista.find((x) => x.codigo === "VERS-1")).toMatchObject({ descricao: "Versão 2", versao: 3, componentes: 1 });
     // busca encontra itens próprios
-    const r = await buscarItens(ex, { texto: "Versão", revisoes: [], incluirProprios: true });
+    const r = await buscarItens(ex, { texto: "Versão", revisoes: [], incluirProprios: true, organizacaoId: ORG });
     expect(r.itens.map((i) => `${i.fonte}:${i.codigo}`)).toContain("PROPRIA:VERS-1");
     // os componentes oficiais não podem ser alterados (versões são imutáveis)
     await expect(prisma.composicaoComponente.updateMany({ where: { composicaoVersao: { itemId: id } }, data: { coeficiente: 5 } })).rejects.toThrow();

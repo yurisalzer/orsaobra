@@ -11,6 +11,7 @@ import { arquivo } from "../importacao/ajuda";
 import { prisma } from "./ajuda";
 import { carregarAmostras, importarPublicar } from "./carga";
 import { listarBases } from "@/lib/importacao/consultas";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 const DIR = path.join(__dirname, "../fixtures/sicor");
 let ex: Executor;
@@ -42,7 +43,7 @@ describe("SICOR-MG no banco", () => {
   });
 
   it("orçamento com e sem desoneração; CPU com a composição do regime escolhido", async () => {
-    const obra = await criarObra(ex, { nome: "Rodovia MG" }, u);
+    const obra = await criarObra(ex, { nome: "Rodovia MG" }, u, ORG);
     const custo = async (regime: "SEM_DESONERACAO" | "COM_DESONERACAO") => {
       const o = await criarOrcamento(ex, { obraId: obra, titulo: `Desmonte ${regime}`, bases: [{ baseRevisaoId: rev, regime }] }, u);
       let v = (await carregarRevisao(ex, o.revisaoId)).revisao.versao;

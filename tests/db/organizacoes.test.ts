@@ -18,18 +18,16 @@ beforeAll(async () => {
 });
 afterAll(async () => { await ex.encerrar?.(); await prisma.$disconnect(); });
 
-describe("multiorganização — etapa 1 (fundação)", () => {
-  it("registros novos ficam na organização padrão, sem o código precisar informar", async () => {
-    const [obra] = await ex.consulta<{ organizacao_id: string }>(
-      `INSERT INTO obra (nome) VALUES ('Escola Municipal') RETURNING organizacao_id`,
-    );
-    expect(obra.organizacao_id).toBe(ORGANIZACAO_PADRAO_ID);
-    for (const t of ["empresa", "bdi_perfil", "cabecalho_relatorio", "item_proprio"]) {
-      const [c] = await ex.consulta<{ d: string | null }>(
-        `SELECT column_default AS d FROM information_schema.columns WHERE table_name = $1 AND column_name = 'organizacao_id'`, [t],
+describe("multiorganização — fundação", () => {
+  it("todo registro tem organização dona: o banco não supõe mais a organização padrão (etapa 2)", async () => {
+    await expect(ex.consulta(`INSERT INTO obra (nome) VALUES ('Sem dono')`)).rejects.toThrow(/organizacao_id/);
+    for (const t of ["obra", "empresa", "bdi_perfil", "cabecalho_relatorio", "item_proprio"]) {
+      const [c] = await ex.consulta<{ d: string | null; nulo: string }>(
+        `SELECT column_default AS d, is_nullable AS nulo FROM information_schema.columns WHERE table_name = $1 AND column_name = 'organizacao_id'`, [t],
       );
-      expect(c.d, t).toContain(ORGANIZACAO_PADRAO_ID);
+      expect(c, t).toEqual({ d: null, nulo: "NO" });
     }
+    await ex.consulta(`INSERT INTO obra (nome, organizacao_id) VALUES ('Escola Municipal', $1)`, [ORGANIZACAO_PADRAO_ID]);
   });
 
   it("usuário criado pelo administrador entra na organização padrão", async () => {
@@ -81,12 +79,13 @@ describe("multiorganização — etapa 1 (fundação)", () => {
   it("CNPJ de empresa contratada e nome de BDI são únicos dentro de cada organização", async () => {
     const outra = await prisma.organizacao.create({ data: { nome: "Terceira Prefeitura" } });
     const cnpj = "11222333000181";
-    await prisma.empresa.create({ data: { razaoSocial: "Construtora A", cnpj } });
+    const org = ORGANIZACAO_PADRAO_ID;
+    await prisma.empresa.create({ data: { razaoSocial: "Construtora A", cnpj, organizacaoId: org } });
     await prisma.empresa.create({ data: { razaoSocial: "Construtora A", cnpj, organizacaoId: outra.id } }); // outra organização: permitido
-    await expect(prisma.empresa.create({ data: { razaoSocial: "Construtora A2", cnpj } })).rejects.toThrow(/empresa_cnpj_key|Unique/);
-    await prisma.bdiPerfil.create({ data: { nome: "BDI Obras" } });
+    await expect(prisma.empresa.create({ data: { razaoSocial: "Construtora A2", cnpj, organizacaoId: org } })).rejects.toThrow(/empresa_cnpj_key|Unique/);
+    await prisma.bdiPerfil.create({ data: { nome: "BDI Obras", organizacaoId: org } });
     await prisma.bdiPerfil.create({ data: { nome: "BDI Obras", organizacaoId: outra.id } });
-    await expect(prisma.bdiPerfil.create({ data: { nome: "BDI Obras" } })).rejects.toThrow(/bdi_perfil_nome_key|Unique/);
+    await expect(prisma.bdiPerfil.create({ data: { nome: "BDI Obras", organizacaoId: org } })).rejects.toThrow(/bdi_perfil_nome_key|Unique/);
   });
 
   it("CNPJ da organização só aceita 14 dígitos no banco", async () => {

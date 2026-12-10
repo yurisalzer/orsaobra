@@ -6,7 +6,7 @@ import type { Executor } from "@/lib/banco/executor";
 import { possuiPermissao, type Permissao } from "@/lib/auth/permissoes";
 import { idsComAcesso } from "@/lib/acesso";
 
-export interface UsuarioInicio { id: string; permissoes: readonly Permissao[] }
+export interface UsuarioInicio { id: string; permissoes: readonly Permissao[]; organizacaoId: string }
 
 export interface Indicadores {
   obras: number;
@@ -46,11 +46,16 @@ export async function painelInicio(ex: Executor, u: UsuarioInicio): Promise<Pain
 
   const [[ind], vigentes, [pub], pendentes, orcIds, ctrIds] = await Promise.all([
     ex.consulta<Indicadores>(
-      `SELECT (SELECT count(*)::int FROM obra) AS obras,
-              (SELECT count(*)::int FROM orcamento oc WHERE NOT EXISTS (SELECT 1 FROM orcamento_revisao r WHERE r.orcamento_id = oc.id AND r.status = 'FECHADA')) AS "orcamentosEmElaboracao",
-              (SELECT count(*)::int FROM orcamento oc WHERE EXISTS (SELECT 1 FROM orcamento_revisao r WHERE r.orcamento_id = oc.id AND r.status = 'FECHADA')) AS "orcamentosFechados",
-              (SELECT count(*)::int FROM contrato WHERE situacao = 'VIGENTE') AS "contratosVigentes",
-              (SELECT count(*)::int FROM medicao WHERE situacao = 'EM_ELABORACAO') AS "medicoesAbertas"`,
+      // indicadores da organização ativa
+      `SELECT (SELECT count(*)::int FROM obra o WHERE o.organizacao_id = $1) AS obras,
+              (SELECT count(*)::int FROM orcamento oc JOIN obra o ON o.id = oc.obra_id
+                WHERE o.organizacao_id = $1 AND NOT EXISTS (SELECT 1 FROM orcamento_revisao r WHERE r.orcamento_id = oc.id AND r.status = 'FECHADA')) AS "orcamentosEmElaboracao",
+              (SELECT count(*)::int FROM orcamento oc JOIN obra o ON o.id = oc.obra_id
+                WHERE o.organizacao_id = $1 AND EXISTS (SELECT 1 FROM orcamento_revisao r WHERE r.orcamento_id = oc.id AND r.status = 'FECHADA')) AS "orcamentosFechados",
+              (SELECT count(*)::int FROM contrato c JOIN obra o ON o.id = c.obra_id WHERE o.organizacao_id = $1 AND c.situacao = 'VIGENTE') AS "contratosVigentes",
+              (SELECT count(*)::int FROM medicao m JOIN contrato c ON c.id = m.contrato_id JOIN obra o ON o.id = c.obra_id
+                WHERE o.organizacao_id = $1 AND m.situacao = 'EM_ELABORACAO') AS "medicoesAbertas"`,
+      [u.organizacaoId],
     ),
     // a competência publicada mais recente de cada fonte e UF
     ex.consulta<BaseVigente>(
@@ -79,18 +84,18 @@ export async function painelInicio(ex: Executor, u: UsuarioInicio): Promise<Pain
         `SELECT u.id AS "revisaoId", oc.titulo, oc.codigo, o.nome AS obra, u.numero, u.status = 'FECHADA' AS fechado, u.atualizado_em AS "atualizadoEm"
            FROM orcamento oc JOIN obra o ON o.id = oc.obra_id
            JOIN LATERAL (SELECT * FROM orcamento_revisao r WHERE r.orcamento_id = oc.id ORDER BY r.numero DESC LIMIT 1) u ON true
-          WHERE ($1::uuid[] IS NULL OR oc.id = ANY($1::uuid[]))
+          WHERE o.organizacao_id = $3 AND ($1::uuid[] IS NULL OR oc.id = ANY($1::uuid[]))
           ORDER BY u.atualizado_em DESC LIMIT $2`,
-        [filtro(orcIds), LIMITE_RECENTES],
+        [filtro(orcIds), LIMITE_RECENTES, u.organizacaoId],
       )
       : Promise.resolve([]),
     verMed
       ? ex.consulta<{ id: string; contratoId: string; numero: number; contrato: string; obra: string; atualizadoEm: string }>(
         `SELECT m.id, m.contrato_id AS "contratoId", m.numero, c.numero AS contrato, o.nome AS obra, m.atualizado_em AS "atualizadoEm"
            FROM medicao m JOIN contrato c ON c.id = m.contrato_id JOIN obra o ON o.id = c.obra_id
-          WHERE m.situacao = 'EM_ELABORACAO' AND ($1::uuid[] IS NULL OR c.id = ANY($1::uuid[]))
+          WHERE o.organizacao_id = $3 AND m.situacao = 'EM_ELABORACAO' AND ($1::uuid[] IS NULL OR c.id = ANY($1::uuid[]))
           ORDER BY m.atualizado_em DESC LIMIT $2`,
-        [filtro(ctrIds), LIMITE_RECENTES],
+        [filtro(ctrIds), LIMITE_RECENTES, u.organizacaoId],
       )
       : Promise.resolve([]),
   ]);

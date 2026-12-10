@@ -9,6 +9,7 @@ import { arquivo, SINAPI_ZIP } from "../importacao/ajuda";
 import { montarRelatorio } from "@/lib/relatorios/montar";
 import { prisma } from "./ajuda";
 import { carregarAmostras, importarPublicar } from "./carga";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 let ex: Executor;
 let u: string;
@@ -37,27 +38,27 @@ describe("perfis de BDI", () => {
         { tipo: "DF", nome: "Despesas financeiras", percentual: "1,23" }, { tipo: "L", nome: "Lucro", percentual: "7,4" },
         { tipo: "I", nome: "PIS", percentual: "0,65" }, { tipo: "I", nome: "COFINS", percentual: "3" }, { tipo: "I", nome: "ISS", percentual: "2" },
       ],
-    }, u);
-    await salvarPerfil(ex, { nome: "Diferenciado (equipamentos)", percentualInformado: "15,28", parcelas: [] }, u);
-    const p = await listarPerfis(ex);
+    }, u, ORG);
+    await salvarPerfil(ex, { nome: "Diferenciado (equipamentos)", percentualInformado: "15,28", parcelas: [] }, u, ORG);
+    const p = await listarPerfis(ex, false, ORG);
     expect(p.find((x) => x.nome.startsWith("Edificações"))?.bdiAplicado).toBe("22.23");
     expect(p.find((x) => x.nome.startsWith("Diferenciado"))?.bdiAplicado).toBe("15.28");
-    await expect(salvarPerfil(ex, { nome: "edificações (EXEMPLO)", parcelas: [{ tipo: "L", nome: "L", percentual: "1" }] }, u)).rejects.toThrow(/Já existe/);
-    await expect(salvarPerfil(ex, { nome: "Vazio", parcelas: [] }, u)).rejects.toThrow(/parcelas/);
+    await expect(salvarPerfil(ex, { nome: "edificações (EXEMPLO)", parcelas: [{ tipo: "L", nome: "L", percentual: "1" }] }, u, ORG)).rejects.toThrow(/Já existe/);
+    await expect(salvarPerfil(ex, { nome: "Vazio", parcelas: [] }, u, ORG)).rejects.toThrow(/parcelas/);
   });
 });
 
 describe("perfis de BDI — fórmula personalizada", () => {
   it("calcula pela fórmula do usuário sobre as parcelas e recusa fórmula inválida", async () => {
     const parcelas = [{ tipo: "AC" as const, nome: "AC", percentual: "4" }, { tipo: "L" as const, nome: "Lucro", percentual: "8" }, { tipo: "I" as const, nome: "ISS", percentual: "5" }];
-    const id = await salvarPerfil(ex, { nome: "Fórmula própria", formula: "(1 + AC) * (1 + L) / (1 - I) - 1", parcelas }, u);
-    const p = (await listarPerfis(ex)).find((x) => x.id === id)!;
+    const id = await salvarPerfil(ex, { nome: "Fórmula própria", formula: "(1 + AC) * (1 + L) / (1 - I) - 1", parcelas }, u, ORG);
+    const p = (await listarPerfis(ex, false, ORG)).find((x) => x.id === id)!;
     // 1,04 × 1,08 / 0,95 − 1 = 18,2316%
     expect(p).toMatchObject({ formula: "(1 + AC) * (1 + L) / (1 - I) - 1", bdiAplicado: "18.23" });
-    await expect(salvarPerfil(ex, { nome: "Fórmula ruim", formula: "(1 + LUCRO) - 1", parcelas }, u)).rejects.toThrow(/Fórmula do BDI: "LUCRO" não é uma variável/);
+    await expect(salvarPerfil(ex, { nome: "Fórmula ruim", formula: "(1 + LUCRO) - 1", parcelas }, u, ORG)).rejects.toThrow(/Fórmula do BDI: "LUCRO" não é uma variável/);
     // percentual informado prevalece e descarta a fórmula
-    const id2 = await salvarPerfil(ex, { nome: "Informado com fórmula", percentualInformado: "20", formula: "AC", parcelas: [] }, u);
-    expect((await listarPerfis(ex)).find((x) => x.id === id2)).toMatchObject({ formula: null, bdiAplicado: "20.00" });
+    const id2 = await salvarPerfil(ex, { nome: "Informado com fórmula", percentualInformado: "20", formula: "AC", parcelas: [] }, u, ORG);
+    expect((await listarPerfis(ex, false, ORG)).find((x) => x.id === id2)).toMatchObject({ formula: null, bdiAplicado: "20.00" });
   });
 });
 
@@ -69,8 +70,8 @@ describe("orçamento completo", () => {
   const itens: Record<string, string> = {};
 
   it("cria obra, orçamento com bases publicadas e BDI global", async () => {
-    const perfis = await listarPerfis(ex);
-    const obra = await criarObra(ex, { nome: "Escola Municipal X", codigo: "OB-001", processo: "SEI-123/2026", descricao: "Reforma da escola", endereco: "Rua A, 1", municipio: "Niterói", orgaoSolicitante: "Secretaria de Educação" }, u);
+    const perfis = await listarPerfis(ex, false, ORG);
+    const obra = await criarObra(ex, { nome: "Escola Municipal X", codigo: "OB-001", processo: "SEI-123/2026", descricao: "Reforma da escola", endereco: "Rua A, 1", municipio: "Niterói", orgaoSolicitante: "Secretaria de Educação" }, u, ORG);
     const r = await criarOrcamento(ex, { obraId: obra, titulo: "Reforma geral", bases: basesPadrao(), bdiPerfilId: perfis.find((x) => x.nome.startsWith("Edificações"))!.id }, u);
     orcamentoId = r.orcamentoId;
     r1 = r.revisaoId;
@@ -81,21 +82,21 @@ describe("orçamento completo", () => {
   });
 
   it("edita os dados da obra, com auditoria e detecção de edição simultânea", async () => {
-    const obra = await criarObra(ex, { nome: "Obra Z", municipio: "Rio de Janeiro" }, u);
+    const obra = await criarObra(ex, { nome: "Obra Z", municipio: "Rio de Janeiro" }, u, ORG);
     const aberto = { nome: "Obra Z", municipio: "Rio de Janeiro" };
-    await alterarObra(ex, obra, aberto, { nome: " Obra Z - Bloco A ", codigo: "OB-9", processo: "SEI-9/2026", orgaoSolicitante: "Secretaria de Obras", municipio: "" }, u);
+    await alterarObra(ex, obra, aberto, { nome: " Obra Z - Bloco A ", codigo: "OB-9", processo: "SEI-9/2026", orgaoSolicitante: "Secretaria de Obras", municipio: "" }, u, ORG);
     const o = await prisma.obra.findUniqueOrThrow({ where: { id: obra } });
     expect(o).toMatchObject({ nome: "Obra Z - Bloco A", codigo: "OB-9", processo: "SEI-9/2026", orgaoSolicitante: "Secretaria de Obras", municipio: null });
     const aud = await prisma.auditoria.findFirstOrThrow({ where: { entidadeId: obra, acao: "OBRA_ALTERADA" } });
     expect(aud.antes).toMatchObject({ nome: "Obra Z", municipio: "Rio de Janeiro" });
     // outra aba ainda com os dados antigos: não grava
-    await expect(alterarObra(ex, obra, aberto, { nome: "Outro nome" }, u)).rejects.toThrow(/alterada por outra pessoa/);
-    await expect(alterarObra(ex, obra, { nome: "Obra Z - Bloco A", codigo: "OB-9", processo: "SEI-9/2026", orgaoSolicitante: "Secretaria de Obras" }, { nome: "x" }, u)).rejects.toThrow(/nome da obra/);
+    await expect(alterarObra(ex, obra, aberto, { nome: "Outro nome" }, u, ORG)).rejects.toThrow(/alterada por outra pessoa/);
+    await expect(alterarObra(ex, obra, { nome: "Obra Z - Bloco A", codigo: "OB-9", processo: "SEI-9/2026", orgaoSolicitante: "Secretaria de Obras" }, { nome: "x" }, u, ORG)).rejects.toThrow(/nome da obra/);
     expect((await prisma.obra.findUniqueOrThrow({ where: { id: obra } })).nome).toBe("Obra Z - Bloco A");
   });
 
   it("edita o código do item mantendo quantidade, memória e posição", async () => {
-    const obra = await criarObra(ex, { nome: "Obra T" }, u);
+    const obra = await criarObra(ex, { nome: "Obra T" }, u, ORG);
     const { revisaoId } = await criarOrcamento(ex, { obraId: obra, titulo: "Troca de código", bases: basesPadrao() }, u);
     const et = await criarEtapa(ex, revisaoId, (await carregarRevisao(ex, revisaoId)).revisao.versao, { titulo: "Etapa" }, u);
     const a = await adicionarItem(ex, revisaoId, et.versao, { etapaId: et.id, itemReferenciaId: await idDe("01.001.0001-0"), quantidade: "10", memoriaQuantitativo: "2 x 5" }, u);
@@ -117,7 +118,7 @@ describe("orçamento completo", () => {
   });
 
   it("não aceita base não publicada", async () => {
-    const obra = await criarObra(ex, { nome: "Obra Y" }, u);
+    const obra = await criarObra(ex, { nome: "Obra Y" }, u, ORG);
     const naoPublicada = await prisma.baseRevisao.create({ data: { baseId: (await prisma.baseRevisao.findUniqueOrThrow({ where: { id: rev.EMOP } })).baseId, numero: 9 } });
     await expect(criarOrcamento(ex, { obraId: obra, titulo: "Orçamento Y", bases: [{ baseRevisaoId: naoPublicada.id, regime: "SEM_DESONERACAO" }] }, u)).rejects.toThrow(/não está publicada/);
     await prisma.baseRevisao.delete({ where: { id: naoPublicada.id } });
@@ -175,7 +176,7 @@ describe("orçamento completo", () => {
   });
 
   it("BDI individual por item, edição de quantidade e concorrência", async () => {
-    const dif = (await listarPerfis(ex)).find((x) => x.nome.startsWith("Diferenciado"))!;
+    const dif = (await listarPerfis(ex, false, ORG)).find((x) => x.nome.startsWith("Diferenciado"))!;
     v = await alterarItem(ex, r1, v, itens.sinapi, { bdiPerfilId: dif.id }, u);
     let e = await carregarRevisao(ex, r1);
     // 194,45 × 1,1528 = 224,16196 → 224,16; × 12,5 = 2.802,00
@@ -200,7 +201,7 @@ describe("orçamento completo", () => {
     e = await carregarRevisao(ex, r1);
     expect(e.itens.find((i) => i.id === itens.emop)).toMatchObject({ bdiPercentual: "0.000000", precoUnitario: "211.97" });
     expect(e.itens.find((i) => i.id === itens.sinapi)).toMatchObject({ bdiPercentual: "15.280000" });
-    const edif = (await listarPerfis(ex)).find((x) => x.nome.startsWith("Edificações"))!;
+    const edif = (await listarPerfis(ex, false, ORG)).find((x) => x.nome.startsWith("Edificações"))!;
     v = await configurarRevisao(ex, r1, v, { bdiPerfilId: edif.id }, u);
   });
 
@@ -293,22 +294,22 @@ describe("orçamento completo", () => {
 
 describe("pesquisar e excluir orçamentos", () => {
   let outro: string;
-  const linha = async (titulo: string) => (await listarOrcamentos(ex)).find((l) => l.titulo === titulo)!;
+  const linha = async (titulo: string) => (await listarOrcamentos(ex, ORG)).find((l) => l.titulo === titulo)!;
 
   beforeAll(async () => {
     outro = (await prisma.usuario.create({ data: { email: "outro.orc@t.com", nome: "Outro Orçamentista", senhaHash: "x" } })).id;
   });
 
   it("pesquisa por nome, número/código e processo da obra, sem diferenciar acentos", async () => {
-    const titulos = async (q: string) => [...new Set((await listarOrcamentos(ex, q)).map((l) => l.obra))];
+    const titulos = async (q: string) => [...new Set((await listarOrcamentos(ex, ORG, q)).map((l) => l.obra))];
     expect(await titulos("escola municipal")).toEqual(["Escola Municipal X"]);
     expect(await titulos("ob-001")).toEqual(["Escola Municipal X"]);
     expect(await titulos("SEI-123")).toEqual(["Escola Municipal X"]);
     expect(await titulos("niteroi")).toEqual([]); // cidade não entra na pesquisa
     expect(await titulos("reforma geral cópia")).toEqual(["Escola Municipal X"]); // título do orçamento
-    expect((await listarOrcamentos(ex, "copia")).map((l) => l.titulo)).toEqual(["Reforma geral — cópia"]);
+    expect((await listarOrcamentos(ex, ORG, "copia")).map((l) => l.titulo)).toEqual(["Reforma geral — cópia"]);
     expect(await titulos("100%_")).toEqual([]);
-    expect((await listarOrcamentos(ex, "")).length).toBe((await listarOrcamentos(ex)).length);
+    expect((await listarOrcamentos(ex, ORG, "")).length).toBe((await listarOrcamentos(ex, ORG)).length);
   });
 
   it("só quem criou (ou o administrador) exclui", async () => {
@@ -340,7 +341,7 @@ describe("pesquisar e excluir orçamentos", () => {
   });
 
   it("excluir o orçamento de origem não afeta uma cópia já fechada", async () => {
-    const obra = await criarObra(ex, { nome: "Obra das cópias" }, u);
+    const obra = await criarObra(ex, { nome: "Obra das cópias" }, u, ORG);
     const a = await criarOrcamento(ex, { obraId: obra, titulo: "Origem", bases: [basesPadrao()[0]] }, u);
     const et = await criarEtapa(ex, a.revisaoId, 1, { titulo: "Etapa única" }, u);
     await adicionarItem(ex, a.revisaoId, et.versao, { etapaId: et.id, itemReferenciaId: await idDe("01.001.0001-0"), quantidade: "1" }, u);
@@ -354,21 +355,21 @@ describe("pesquisar e excluir orçamentos", () => {
   });
 
   it("exclui obra sem orçamentos: só quem cadastrou ou o administrador", async () => {
-    const obra = await criarObra(ex, { nome: "Obra vazia", codigo: "OV-1" }, u);
-    const l = (await listarOrcamentos(ex)).find((x) => x.obraId === obra)!;
+    const obra = await criarObra(ex, { nome: "Obra vazia", codigo: "OV-1" }, u, ORG);
+    const l = (await listarOrcamentos(ex, ORG)).find((x) => x.obraId === obra)!;
     expect(l).toMatchObject({ obraCriadaPorId: u, orcamentoId: null });
     expect(podeExcluirObra({ obraCriadaPorId: u, orcamentos: 0 }, { id: outro, administrador: false })).toBe(false);
     expect(podeExcluirObra({ obraCriadaPorId: u, orcamentos: 0 }, { id: outro, administrador: true })).toBe(true);
     expect(podeExcluirObra({ obraCriadaPorId: u, orcamentos: 1 }, { id: u, administrador: true })).toBe(false);
     await expect(excluirObra(ex, obra, { id: outro, administrador: false })).rejects.toThrow(/Só quem cadastrou/);
     // com orçamento: recusa
-    const comOrc = (await listarOrcamentos(ex)).find((x) => x.titulo === "Reforma geral")!.obraId;
+    const comOrc = (await listarOrcamentos(ex, ORG)).find((x) => x.titulo === "Reforma geral")!.obraId;
     await expect(excluirObra(ex, comOrc, { id: u, administrador: true })).rejects.toThrow(/tem orçamentos/);
     await excluirObra(ex, obra, { id: u, administrador: false });
     expect(await prisma.obra.findUnique({ where: { id: obra } })).toBeNull();
     expect(await prisma.auditoria.findFirstOrThrow({ where: { acao: "OBRA_EXCLUIDA", entidadeId: obra } })).toMatchObject({ usuarioId: u, antes: { nome: "Obra vazia", codigo: "OV-1" } });
     // o administrador exclui obra de outro usuário
-    const deOutro = await criarObra(ex, { nome: "Obra do outro" }, outro);
+    const deOutro = await criarObra(ex, { nome: "Obra do outro" }, outro, ORG);
     await excluirObra(ex, deOutro, { id: u, administrador: true });
     expect(await prisma.obra.findUnique({ where: { id: deOutro } })).toBeNull();
   });
@@ -376,9 +377,9 @@ describe("pesquisar e excluir orçamentos", () => {
 
 describe("perfil de BDI alterado depois de aplicado", () => {
   it("detecta a diferença, impede o fechamento e atualiza os itens", async () => {
-    const global = await salvarPerfil(ex, { nome: "Global editável", percentualInformado: "20", parcelas: [] }, u);
-    const dif = await salvarPerfil(ex, { nome: "Diferenciado editável", percentualInformado: "10", parcelas: [] }, u);
-    const obra = await criarObra(ex, { nome: "Obra BDI" }, u);
+    const global = await salvarPerfil(ex, { nome: "Global editável", percentualInformado: "20", parcelas: [] }, u, ORG);
+    const dif = await salvarPerfil(ex, { nome: "Diferenciado editável", percentualInformado: "10", parcelas: [] }, u, ORG);
+    const obra = await criarObra(ex, { nome: "Obra BDI" }, u, ORG);
     const o = await criarOrcamento(ex, { obraId: obra, titulo: "BDI que muda", bases: [basesPadrao()[0]], bdiPerfilId: global }, u);
     let v = 1;
     const et = await criarEtapa(ex, o.revisaoId, v, { titulo: "Etapa única" }, u); v = et.versao;
@@ -388,8 +389,8 @@ describe("perfil de BDI alterado depois de aplicado", () => {
     expect((await carregarRevisao(ex, o.revisaoId)).divergenciasBdi).toEqual([]);
 
     // perfis editados na aba BDI
-    await salvarPerfil(ex, { id: global, nome: "Global editável", percentualInformado: "25", parcelas: [] }, u);
-    await salvarPerfil(ex, { id: dif, nome: "Diferenciado editável", percentualInformado: "12", parcelas: [] }, u);
+    await salvarPerfil(ex, { id: global, nome: "Global editável", percentualInformado: "25", parcelas: [] }, u, ORG);
+    await salvarPerfil(ex, { id: dif, nome: "Diferenciado editável", percentualInformado: "12", parcelas: [] }, u, ORG);
     let e = await carregarRevisao(ex, o.revisaoId);
     expect(e.divergenciasBdi.map((d) => [d.nome, d.aplicado, d.atual, d.global, d.itens])).toEqual([
       ["Diferenciado editável", ["10.00"], "12.00", false, 1],
@@ -414,8 +415,8 @@ describe("perfil de BDI alterado depois de aplicado", () => {
 
 describe("BDI do item: sem BDI ou percentual digitado", () => {
   it("zera ou informa o BDI do item; o global e o Atualizar BDI não mexem nele; perfil volta a valer ao escolher", async () => {
-    const global = await salvarPerfil(ex, { nome: "Global vinte", percentualInformado: "20", parcelas: [] }, u);
-    const obra = await criarObra(ex, { nome: "Obra BDI item" }, u);
+    const global = await salvarPerfil(ex, { nome: "Global vinte", percentualInformado: "20", parcelas: [] }, u, ORG);
+    const obra = await criarObra(ex, { nome: "Obra BDI item" }, u, ORG);
     const o = await criarOrcamento(ex, { obraId: obra, titulo: "BDI por item", bases: [basesPadrao()[0]], bdiPerfilId: global }, u);
     let v = 1;
     const et = await criarEtapa(ex, o.revisaoId, v, { titulo: "Etapa única" }, u); v = et.versao;
@@ -429,7 +430,7 @@ describe("BDI do item: sem BDI ou percentual digitado", () => {
     // 211,97 × 1,20 = 254,36; × 1 = 211,97; × 1,075 = 227,867… → 227,87
     expect(e.itens.map((i) => [i.precoUnitario, i.bdiInformado])).toEqual([["254.36", false], ["211.97", true], ["227.87", true]]);
     // trocar o BDI global não altera os itens com BDI digitado
-    const outro = await salvarPerfil(ex, { nome: "Global trinta", percentualInformado: "30", parcelas: [] }, u);
+    const outro = await salvarPerfil(ex, { nome: "Global trinta", percentualInformado: "30", parcelas: [] }, u, ORG);
     v = await configurarRevisao(ex, o.revisaoId, v, { bdiPerfilId: outro }, u);
     v = await atualizarBdi(ex, o.revisaoId, v, u);
     e = await carregarRevisao(ex, o.revisaoId);
@@ -452,7 +453,7 @@ describe("BDI do item: sem BDI ou percentual digitado", () => {
 
 describe("versão com/sem desoneração", () => {
   it("gera orçamento ligado no outro regime, troca o código EMOP pelo par e compara item a item", async () => {
-    const obra = await criarObra(ex, { nome: "Obra regimes" }, u);
+    const obra = await criarObra(ex, { nome: "Obra regimes" }, u, ORG);
     const ret = (await prisma.orcamentoRevisao.findFirstOrThrow({ where: { orcamento: { titulo: "Reforma geral" } }, orderBy: { numero: "desc" } }));
     const sinapi = (await prisma.revisaoBasePadrao.findFirstOrThrow({ where: { revisaoId: ret.id, baseRevisao: { base: { fonte: { codigo: "SINAPI" } } } } })).baseRevisaoId;
     const o = await criarOrcamento(ex, { obraId: obra, codigo: "R-1", titulo: "Onerado", bases: [basesPadrao()[0], { baseRevisaoId: sinapi, regime: "SEM_DESONERACAO" }] }, u);
@@ -493,7 +494,7 @@ describe("versão com/sem desoneração", () => {
 describe("desbloquear revisão fechada e excluir orçamento fechado", () => {
   it("criador ou administrador desbloqueia a última revisão fechada; depois exclui o orçamento com revisões fechadas", async () => {
     const outro2 = (await prisma.usuario.create({ data: { email: "terceiro.orc@t.com", nome: "Terceiro", senhaHash: "x" } })).id;
-    const obra = await criarObra(ex, { nome: "Obra desbloqueio" }, u);
+    const obra = await criarObra(ex, { nome: "Obra desbloqueio" }, u, ORG);
     const o = await criarOrcamento(ex, { obraId: obra, titulo: "Fechado e reaberto", bases: [basesPadrao()[0]] }, u);
     let v = 1;
     const et = await criarEtapa(ex, o.revisaoId, v, { titulo: "Etapa única" }, u); v = et.versao;

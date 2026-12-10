@@ -5,10 +5,11 @@ import { criarContratoDaPlanilha } from "@/lib/contratos/servico";
 import { criarObra, criarOrcamento } from "@/lib/orcamento/servico";
 import { prisma } from "./ajuda";
 import { carregarAmostras } from "./carga";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 let ex: Executor;
 let rev: Record<string, string>;
-const usuarios: Record<string, { id: string; permissoes: string[] }> = {};
+const usuarios: Record<string, { id: string; permissoes: string[]; organizacaoId: string }> = {};
 let orc: { orcamentoId: string; revisaoId: string };
 let contrato: string;
 
@@ -16,7 +17,8 @@ const EDITOR = ["ORCAMENTOS_VER", "ORCAMENTOS_EDITAR", "MEDICOES_VER", "MEDICOES
 async function usuario(nome: string, permissoes: string[]) {
   const u = await prisma.usuario.create({ data: { email: `${nome}@acesso.t`, nome, senhaHash: "x", emailConfirmadoEm: new Date() } });
   await prisma.usuarioPermissao.createMany({ data: permissoes.map((permissao) => ({ usuarioId: u.id, permissao })) });
-  usuarios[nome] = { id: u.id, permissoes };
+  await prisma.organizacaoMembro.create({ data: { organizacaoId: ORG, usuarioId: u.id } });
+  usuarios[nome] = { id: u.id, permissoes, organizacaoId: ORG };
 }
 
 beforeAll(async () => {
@@ -27,7 +29,7 @@ beforeAll(async () => {
   await usuario("colega", EDITOR);
   await usuario("leitor", ["ORCAMENTOS_VER", "MEDICOES_VER"]);
   await usuario("admin", [...EDITOR, "USUARIOS"]);
-  const obra = await criarObra(ex, { nome: "Obra do acesso" }, usuarios.criador.id);
+  const obra = await criarObra(ex, { nome: "Obra do acesso" }, usuarios.criador.id, ORG);
   orc = await criarOrcamento(ex, { obraId: obra, titulo: "Orçamento restrito", bases: [{ baseRevisaoId: rev.EMOP, regime: "SEM_DESONERACAO" }] }, usuarios.criador.id);
   contrato = await criarContratoDaPlanilha(ex, { obraId: obra, numero: "900/2026", objeto: "Contrato restrito" }, {
     arquivo: "p.xlsx", grupos: [{ chave: "g", titulo: "G", paiChave: null }],

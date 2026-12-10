@@ -8,6 +8,10 @@
  * lista, mas não conseguem abri-lo.
  *
  * Criador do orçamento = quem criou a revisão 1; do contrato = quem o cadastrou.
+ *
+ * Isolamento: só existem para o usuário os orçamentos e contratos da
+ * organização ativa (a da obra). Os de outra organização são tratados como
+ * "não encontrado", inclusive para o administrador.
  */
 import type { Executor } from "@/lib/banco/executor";
 import { comandoAuditoria } from "@/lib/auditoria";
@@ -15,7 +19,7 @@ import { comandoAuditoria } from "@/lib/auditoria";
 export class ErroAcesso extends Error {}
 
 export type Recurso = "orcamento" | "contrato";
-export interface UsuarioAcesso { id: string; permissoes: readonly string[] }
+export interface UsuarioAcesso { id: string; permissoes: readonly string[]; organizacaoId: string | null }
 export interface Acesso { ver: boolean; editar: boolean; gerenciar: boolean; criadorId: string | null }
 
 const admin = (u: UsuarioAcesso) => u.permissoes.includes("USUARIOS");
@@ -35,7 +39,8 @@ export async function acessoA(ex: Executor, recurso: Recurso, id: string, u: Usu
   const [r] = await ex.consulta<{ criador: string | null; concedido: boolean | null }>(
     `SELECT ${SQL_CRIADOR[recurso]} AS criador,
             (SELECT a.pode_editar FROM ${t.acesso} a WHERE a.${t.coluna} = x.id AND a.usuario_id = $2) AS concedido
-       FROM ${t.tabela} x WHERE x.id = $1`, [id, u.id],
+       FROM ${t.tabela} x JOIN obra o ON o.id = x.obra_id
+      WHERE x.id = $1 AND o.organizacao_id = $3`, [id, u.id, u.organizacaoId],
   );
   if (!r) return null;
   const gerenciar = admin(u) || (!!r.criador && r.criador === u.id);
@@ -75,13 +80,14 @@ export async function exigirAcessoRevisao(ex: Executor, revisaoId: string, u: Us
   return exigirAcesso(ex, "orcamento", o, u, nivel);
 }
 
-/** Ids que o usuário pode abrir (para as listas). null = todos (administrador). */
+/** Ids que o usuário pode abrir (para as listas). null = todos da organização ativa (administrador). */
 export async function idsComAcesso(ex: Executor, recurso: Recurso, u: UsuarioAcesso): Promise<Set<string> | null> {
   if (admin(u)) return null;
   const t = TABELA[recurso];
   const r = await ex.consulta<{ id: string }>(
-    `SELECT x.id FROM ${t.tabela} x
-      WHERE ${SQL_CRIADOR[recurso]} = $1 OR EXISTS (SELECT 1 FROM ${t.acesso} a WHERE a.${t.coluna} = x.id AND a.usuario_id = $1)`, [u.id],
+    `SELECT x.id FROM ${t.tabela} x JOIN obra o ON o.id = x.obra_id
+      WHERE o.organizacao_id = $2
+        AND (${SQL_CRIADOR[recurso]} = $1 OR EXISTS (SELECT 1 FROM ${t.acesso} a WHERE a.${t.coluna} = x.id AND a.usuario_id = $1))`, [u.id, u.organizacaoId],
   );
   return new Set(r.map((x) => x.id));
 }
@@ -94,7 +100,15 @@ export interface UsuarioCompartilhamento {
   id: string; nome: string; email: string; administrador: boolean; criador: boolean; nivel: "EDITAR" | "VER" | null; podeEditarGeral: boolean;
 }
 
-/** Usuários ativos com a situação de acesso a este orçamento/contrato. */
+/** Organização dona do orçamento/contrato (a da obra). */
+async function organizacaoDoRecurso(ex: Executor, recurso: Recurso, id: string): Promise<string | null> {
+  const [x] = await ex.consulta<{ org: string }>(
+    `SELECT o.organizacao_id AS org FROM ${TABELA[recurso].tabela} x JOIN obra o ON o.id = x.obra_id WHERE x.id = $1`, [id],
+  );
+  return x?.org ?? null;
+}
+
+/** Usuários ativos da organização do orçamento/contrato, com a situação de acesso de cada um. */
 export async function listarCompartilhamento(ex: Executor, recurso: Recurso, id: string): Promise<UsuarioCompartilhamento[]> {
   const t = TABELA[recurso];
   const [x] = await ex.consulta<{ criador: string | null }>(`SELECT ${SQL_CRIADOR[recurso]} AS criador FROM ${t.tabela} x WHERE x.id = $1`, [id]);
@@ -106,7 +120,8 @@ export async function listarCompartilhamento(ex: Executor, recurso: Recurso, id:
             a.pode_editar
        FROM usuario u LEFT JOIN ${t.acesso} a ON a.usuario_id = u.id AND a.${t.coluna} = $1
       WHERE u.ativo AND u.email_confirmado_em IS NOT NULL
-      ORDER BY u.nome`, [id, PERM_EDITAR[recurso]],
+        AND EXISTS (SELECT 1 FROM organizacao_membro m WHERE m.usuario_id = u.id AND m.organizacao_id = $3)
+      ORDER BY u.nome`, [id, PERM_EDITAR[recurso], await organizacaoDoRecurso(ex, recurso, id)],
   );
   return r.map((u) => ({
     id: u.id, nome: u.nome, email: u.email, administrador: u.administrador, criador: u.id === x.criador,
@@ -119,8 +134,12 @@ export async function definirAcesso(ex: Executor, recurso: Recurso, id: string, 
   const a = await exigirAcesso(ex, recurso, id, autor, "gerenciar");
   if (usuarioId === a.criadorId) throw new ErroAcesso("O criador sempre tem acesso.");
   const t = TABELA[recurso];
-  const [alvo] = await ex.consulta<{ id: string }>(`SELECT id FROM usuario WHERE id = $1 AND ativo`, [usuarioId]);
-  if (!alvo) throw new ErroAcesso("Usuário não encontrado ou inativo.");
+  const [alvo] = await ex.consulta<{ id: string }>(
+    `SELECT u.id FROM usuario u
+      WHERE u.id = $1 AND u.ativo AND EXISTS (SELECT 1 FROM organizacao_membro m WHERE m.usuario_id = u.id AND m.organizacao_id = $2)`,
+    [usuarioId, await organizacaoDoRecurso(ex, recurso, id)],
+  );
+  if (!alvo) throw new ErroAcesso("Usuário não encontrado, inativo ou de outra organização.");
   await ex.transacao([
     nivel === null
       ? { sql: `DELETE FROM ${t.acesso} WHERE ${t.coluna} = $1 AND usuario_id = $2`, params: [id, usuarioId] }

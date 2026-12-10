@@ -21,7 +21,7 @@ export default async function PaginaRevisao({ params }: { params: Promise<{ id: 
   if (!acesso.ver) return <SemAcessoItem tipo="orçamento" voltar="/orcamentos" />;
   const estado = await carregarRevisao(ex, id).catch((e) => { if (e instanceof ErroOrcamento) return null; throw e; });
   if (!estado) notFound();
-  const [perfis, bases] = await Promise.all([listarPerfis(ex, true), basesDisponiveis(ex)]);
+  const [perfis, bases] = await Promise.all([listarPerfis(ex, true, u.organizacaoId), basesDisponiveis(ex)]);
   // criador do orçamento ou administrador: desbloquear revisão fechada, excluir o orçamento e escolher quem tem acesso
   const dono = temPermissao(u, "ORCAMENTOS_EDITAR") && acesso.gerenciar;
   return (

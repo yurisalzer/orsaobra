@@ -2,6 +2,9 @@
  * Insumos e composições PRÓPRIOS (criados pelo usuário). Ficam na fonte
  * "PROPRIA" e são sempre identificados como não oficiais. Cada alteração gera
  * nova versão (as anteriores ficam preservadas para orçamentos já feitos).
+ *
+ * Cada item próprio pertence a uma organização: só ela o vê, usa e altera.
+ * O código, porém, é único no sistema (índice da tabela item_referencia).
  */
 import type { Comando, Executor } from "../banco/executor";
 import { encontrarCiclo } from "../calculo/composicao";
@@ -20,7 +23,7 @@ async function fontePropria(ex: Executor): Promise<string> {
   return f.id;
 }
 
-async function validarCabecalho(ex: Executor, d: { itemId?: string | null; codigo: string; descricao: string; unidade: string; tipo: "INSUMO" | "COMPOSICAO"; versaoEsperada?: number | null }) {
+async function validarCabecalho(ex: Executor, d: { itemId?: string | null; codigo: string; descricao: string; unidade: string; tipo: "INSUMO" | "COMPOSICAO"; versaoEsperada?: number | null }, organizacaoId: string) {
   const codigo = d.codigo.trim().toUpperCase();
   if (!RE_CODIGO.test(codigo)) throw new ErroProprio("Código inválido: use letras, números, ponto, hífen, barra ou sublinhado (até 30 caracteres).");
   const descricao = d.descricao.replace(/\s+/g, " ").trim();
@@ -34,10 +37,15 @@ async function validarCabecalho(ex: Executor, d: { itemId?: string | null; codig
   const oficial = conflito.find((c) => c.fonte !== "PROPRIA");
   if (oficial) throw new ErroProprio(`O código ${codigo} já existe na base oficial ${oficial.fonte}. Use outro código para não confundir com item oficial.`);
   const outroProprio = conflito.find((c) => c.fonte === "PROPRIA" && c.id !== d.itemId);
-  if (outroProprio) throw new ErroProprio(`Já existe item próprio com o código ${codigo}.`);
+  if (outroProprio) {
+    const [daMesma] = await ex.consulta<{ ok: boolean }>(`SELECT organizacao_id = $2 AS ok FROM item_proprio WHERE item_id = $1`, [outroProprio.id, organizacaoId]);
+    // não revela itens de outra organização: só diz que o código não está disponível
+    throw new ErroProprio(daMesma?.ok ? `Já existe item próprio com o código ${codigo}.` : `O código ${codigo} não está disponível. Use outro código.`);
+  }
   if (d.itemId) {
     const [atual] = await ex.consulta<{ versao: number; tipo: string }>(
-      `SELECT ip.versao, ir.tipo::text AS tipo FROM item_proprio ip JOIN item_referencia ir ON ir.id = ip.item_id WHERE ip.item_id = $1`, [d.itemId],
+      `SELECT ip.versao, ir.tipo::text AS tipo FROM item_proprio ip JOIN item_referencia ir ON ir.id = ip.item_id WHERE ip.item_id = $1 AND ip.organizacao_id = $2`,
+      [d.itemId, organizacaoId],
     );
     if (!atual) throw new ErroProprio("Item próprio não encontrado.");
     if (atual.tipo !== d.tipo) throw new ErroProprio("Não é possível mudar o tipo do item.");
@@ -49,7 +57,7 @@ async function validarCabecalho(ex: Executor, d: { itemId?: string | null; codig
 }
 
 /** Comandos comuns: identidade, versão de descrição e ponteiro de vigência. */
-function comandosItem(p: { itemId: string; novo: boolean; fonteId: string; tipo: string; codigo: string; descricao: string; unidade: string; hashVersao: string; usuarioId: string; composicaoVersaoSql: string | null; versaoEsperada?: number | null }): Comando[] {
+function comandosItem(p: { itemId: string; novo: boolean; fonteId: string; tipo: string; codigo: string; descricao: string; unidade: string; hashVersao: string; usuarioId: string; organizacaoId: string; composicaoVersaoSql: string | null; versaoEsperada?: number | null }): Comando[] {
   const cmds: Comando[] = [];
   if (p.novo) {
     cmds.push({ sql: `INSERT INTO item_referencia (id, fonte_id, tipo, codigo) VALUES ($1, $2, $3::"TipoItem", $4)`, params: [p.itemId, p.fonteId, p.tipo, p.codigo] });
@@ -63,18 +71,21 @@ function comandosItem(p: { itemId: string; novo: boolean; fonteId: string; tipo:
   const cv = p.composicaoVersaoSql ?? "NULL";
   if (p.novo) {
     cmds.push({
-      sql: `INSERT INTO item_proprio (item_id, item_versao_id, composicao_versao_id, criado_por_id)
-            VALUES ($1, (SELECT id FROM item_versao WHERE item_id = $1 AND hash = $2), ${cv}, $3)`,
-      params: [p.itemId, p.hashVersao, p.usuarioId],
+      sql: `INSERT INTO item_proprio (item_id, item_versao_id, composicao_versao_id, criado_por_id, organizacao_id)
+            VALUES ($1, (SELECT id FROM item_versao WHERE item_id = $1 AND hash = $2), ${cv}, $3, $4)`,
+      params: [p.itemId, p.hashVersao, p.usuarioId, p.organizacaoId],
     });
   } else {
     cmds.push({
       sql: `UPDATE item_proprio SET item_versao_id = (SELECT id FROM item_versao WHERE item_id = $1 AND hash = $2),
                    composicao_versao_id = ${cv}, versao = versao + 1, atualizado_em = now(), ativo = true
-             WHERE item_id = $1 AND ($3::int IS NULL OR versao = $3)`,
-      params: [p.itemId, p.hashVersao, p.versaoEsperada ?? null],
+             WHERE item_id = $1 AND organizacao_id = $4 AND ($3::int IS NULL OR versao = $3)`,
+      params: [p.itemId, p.hashVersao, p.versaoEsperada ?? null, p.organizacaoId],
     });
-    cmds.push({ sql: `SELECT imp_exigir((SELECT versao FROM item_proprio WHERE item_id = $1) IS NOT NULL, 'Item próprio não encontrado.')`, params: [p.itemId] });
+    cmds.push({
+      sql: `SELECT imp_exigir((SELECT versao FROM item_proprio WHERE item_id = $1 AND organizacao_id = $2) IS NOT NULL, 'Item próprio não encontrado.')`,
+      params: [p.itemId, p.organizacaoId],
+    });
   }
   return cmds;
 }
@@ -83,13 +94,14 @@ export async function salvarInsumoProprio(
   ex: Executor,
   d: { itemId?: string | null; codigo: string; descricao: string; unidade: string; versaoEsperada?: number | null },
   usuarioId: string,
+  organizacaoId: string,
 ): Promise<string> {
-  const c = await validarCabecalho(ex, { ...d, tipo: "INSUMO" });
+  const c = await validarCabecalho(ex, { ...d, tipo: "INSUMO" }, organizacaoId);
   const fonteId = await fontePropria(ex);
   const itemId = d.itemId ?? crypto.randomUUID();
   const h = await hash(c.descricao, c.unidade);
   await ex.transacao([
-    ...comandosItem({ itemId, novo: !d.itemId, fonteId, tipo: "INSUMO", ...c, hashVersao: h, usuarioId, composicaoVersaoSql: null, versaoEsperada: d.versaoEsperada }),
+    ...comandosItem({ itemId, novo: !d.itemId, fonteId, tipo: "INSUMO", ...c, hashVersao: h, usuarioId, organizacaoId, composicaoVersaoSql: null, versaoEsperada: d.versaoEsperada }),
     { sql: `INSERT INTO auditoria (usuario_id, acao, entidade, entidade_id, depois) VALUES ($1, $2, 'item_proprio', $3, $4::jsonb)`, params: [usuarioId, d.itemId ? "INSUMO_PROPRIO_ALTERADO" : "INSUMO_PROPRIO_CRIADO", itemId, JSON.stringify(c)] },
   ]);
   return itemId;
@@ -99,13 +111,15 @@ export async function registrarCotacao(
   ex: Executor,
   d: { itemId: string; data: string; valor: string; fonteCotacao: string; observacao?: string | null },
   usuarioId: string,
+  organizacaoId: string,
 ) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.data)) throw new ErroProprio("Data inválida.");
   const v = lerNumero(d.valor);
   if (!v || v.isNegative()) throw new ErroProprio("Valor inválido.");
   if (d.fonteCotacao.trim().length < 3) throw new ErroProprio("Informe a fonte da cotação (fornecedor, site, nota fiscal...).");
   const [it] = await ex.consulta<{ ok: boolean }>(
-    `SELECT true AS ok FROM item_proprio ip JOIN item_referencia ir ON ir.id = ip.item_id WHERE ip.item_id = $1 AND ir.tipo = 'INSUMO'`, [d.itemId],
+    `SELECT true AS ok FROM item_proprio ip JOIN item_referencia ir ON ir.id = ip.item_id WHERE ip.item_id = $1 AND ir.tipo = 'INSUMO' AND ip.organizacao_id = $2`,
+    [d.itemId, organizacaoId],
   );
   if (!it) throw new ErroProprio("Cotações só podem ser registradas para insumos próprios.");
   await ex.transacao([
@@ -129,8 +143,9 @@ export async function salvarComposicaoPropria(
   ex: Executor,
   d: { itemId?: string | null; codigo: string; descricao: string; unidade: string; componentes: ComponenteInformado[]; versaoEsperada?: number | null; observacao?: string | null },
   usuarioId: string,
+  organizacaoId: string,
 ): Promise<string> {
-  const c = await validarCabecalho(ex, { ...d, tipo: "COMPOSICAO" });
+  const c = await validarCabecalho(ex, { ...d, tipo: "COMPOSICAO" }, organizacaoId);
   if (d.componentes.length === 0) throw new ErroProprio("A composição precisa de ao menos um componente.");
   if (d.componentes.length > 300) throw new ErroProprio("Composição com componentes demais (máximo 300).");
   const vistos = new Set<string>();
@@ -149,6 +164,11 @@ export async function salvarComposicaoPropria(
     [comps.map((x) => x.itemId)],
   );
   if (existentes.length !== comps.length) throw new ErroProprio("Há componente inexistente.");
+  // componentes: itens oficiais ou próprios desta organização
+  const [alheio] = await ex.consulta<{ id: string }>(
+    `SELECT item_id AS id FROM item_proprio WHERE item_id = ANY($1::uuid[]) AND organizacao_id <> $2 LIMIT 1`, [comps.map((x) => x.itemId), organizacaoId],
+  );
+  if (alheio) throw new ErroProprio("Há componente inexistente.");
 
   if (d.itemId && !/^[0-9a-f-]{36}$/i.test(d.itemId)) throw new ErroProprio("Identificador inválido.");
   const itemId = d.itemId ?? crypto.randomUUID();
@@ -187,21 +207,22 @@ export async function salvarComposicaoPropria(
              WHERE NOT EXISTS (SELECT 1 FROM composicao_componente cc WHERE cc.composicao_versao_id = v.id)`,
       params: [itemId, hc, JSON.stringify(comps.map((x, i) => ({ ...x, ordem: i + 1 })))],
     },
-    ...comandosItem({ itemId, novo: !d.itemId, fonteId, tipo: "COMPOSICAO", ...c, hashVersao: hv, usuarioId, composicaoVersaoSql: cvSql, versaoEsperada: d.versaoEsperada }).filter((x) => !x.sql.startsWith("INSERT INTO item_referencia")),
+    ...comandosItem({ itemId, novo: !d.itemId, fonteId, tipo: "COMPOSICAO", ...c, hashVersao: hv, usuarioId, organizacaoId, composicaoVersaoSql: cvSql, versaoEsperada: d.versaoEsperada }).filter((x) => !x.sql.startsWith("INSERT INTO item_referencia")),
     { sql: `INSERT INTO auditoria (usuario_id, acao, entidade, entidade_id, depois) VALUES ($1, $2, 'item_proprio', $3, $4::jsonb)`, params: [usuarioId, d.itemId ? "COMPOSICAO_PROPRIA_ALTERADA" : "COMPOSICAO_PROPRIA_CRIADA", itemId, JSON.stringify({ ...c, componentes: comps })] },
   );
   await ex.transacao(cmds);
   return itemId;
 }
 
-export async function listarProprios(ex: Executor) {
+export async function listarProprios(ex: Executor, organizacaoId: string) {
   return ex.consulta<{ itemId: string; tipo: "INSUMO" | "COMPOSICAO"; codigo: string; descricao: string; unidade: string | null; versao: number; atualizadoEm: string; componentes: number; ultimaCotacao: string | null }>(
     `SELECT ir.id AS "itemId", ir.tipo::text AS tipo, ir.codigo, v.descricao, v.unidade, ip.versao,
             to_char(ip.atualizado_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI') AS "atualizadoEm",
             (SELECT count(*)::int FROM composicao_componente cc WHERE cc.composicao_versao_id = ip.composicao_versao_id) AS componentes,
             (SELECT to_char(max(pp.data_referencia), 'DD/MM/YYYY') FROM preco_proprio pp WHERE pp.item_id = ir.id) AS "ultimaCotacao"
        FROM item_proprio ip JOIN item_referencia ir ON ir.id = ip.item_id JOIN item_versao v ON v.id = ip.item_versao_id
-      WHERE ip.ativo ORDER BY ir.tipo DESC, ir.codigo`,
+      WHERE ip.ativo AND ip.organizacao_id = $1 ORDER BY ir.tipo DESC, ir.codigo`,
+    [organizacaoId],
   );
 }
 

@@ -4,17 +4,18 @@ import { exigirUsuario } from "@/lib/auth/sessao";
 import { executor } from "@/lib/banco/servidor";
 import { cabecalhoItem, linhasDaVersao } from "@/lib/referencia/item";
 import { EditorProprio } from "../../EditorProprio";
+import { daOrganizacao } from "@/lib/organizacoes/escopo";
 
 /** "1.2790000000" → "1,279" (sem perder zeros da parte inteira). */
 const paraEdicao = (c: string) => (c.includes(".") ? c.replace(/0+$/, "").replace(/\.$/, "") : c).replace(".", ",");
 
 export default async function Editar({ params }: { params: Promise<{ id: string }> }) {
-  await exigirUsuario("COMPOSICOES");
+  const u = await exigirUsuario("COMPOSICOES");
   const { id } = await params;
   if (!z.string().uuid().safeParse(id).success) notFound();
   const ex = await executor();
   const item = await cabecalhoItem(ex, id);
-  if (!item || !item.proprio) notFound();
+  if (!item || !item.proprio || !(await daOrganizacao(ex, "item_proprio", id, u.organizacaoId))) notFound();
   const linhas = item.proprio.composicaoVersaoId ? await linhasDaVersao(ex, item.proprio.composicaoVersaoId, null) : [];
   return (
     <div className="space-y-4">

@@ -10,11 +10,11 @@ import { FormObra } from "./FormObra";
 export const dynamic = "force-dynamic";
 
 export default async function EditarObra({ params }: { params: Promise<{ id: string }> }) {
-  await exigirUsuario("ORCAMENTOS_EDITAR");
+  const u = await exigirUsuario("ORCAMENTOS_EDITAR");
   const { id } = await params;
   if (!z.string().uuid().safeParse(id).success) notFound();
   const ex = await executor();
-  const obra = await lerObra(ex, id).catch((e) => {
+  const obra = await lerObra(ex, id, u.organizacaoId).catch((e) => {
     if (e instanceof ErroOrcamento) notFound();
     throw e;
   });
@@ -23,7 +23,7 @@ export default async function EditarObra({ params }: { params: Promise<{ id: str
     endereco: obra.endereco ?? "", municipio: obra.municipio ?? "", orgaoSolicitante: obra.orgaoSolicitante ?? "", cabecalhoId: obra.cabecalhoId ?? "",
   };
   // ativos + o escolhido (mesmo se arquivado depois)
-  const cabecalhos = (await listarCabecalhos(ex)).filter((c) => c.ativo || c.id === obra.cabecalhoId).map((c) => ({ id: c.id, nome: c.nome, padrao: c.padrao }));
+  const cabecalhos = (await listarCabecalhos(ex, u.organizacaoId)).filter((c) => c.ativo || c.id === obra.cabecalhoId).map((c) => ({ id: c.id, nome: c.nome, padrao: c.padrao }));
   return (
     <div className="space-y-4">
       <div>

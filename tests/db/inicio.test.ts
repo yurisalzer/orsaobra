@@ -5,6 +5,7 @@ import { dataPorExtenso, painelInicio, quandoAtualizado } from "@/lib/inicio";
 import { criarObra, criarOrcamento } from "@/lib/orcamento/servico";
 import { prisma } from "./ajuda";
 import { carregarAmostras } from "./carga";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 let ex: Executor;
 let admin: string;
@@ -20,18 +21,18 @@ describe("página inicial", () => {
   it("indicadores, bases vigentes e trabalhos recentes só do que o usuário pode abrir", async () => {
     const ana = (await prisma.usuario.create({ data: { email: "ana@t.com", nome: "Ana", senhaHash: "x" } })).id;
     const perm = MODELOS[1].permissoes as Permissao[];
-    const obra = await criarObra(ex, { nome: "Escola" }, admin);
+    const obra = await criarObra(ex, { nome: "Escola" }, admin, ORG);
     await criarOrcamento(ex, { obraId: obra, titulo: "Do administrador", bases: [{ baseRevisaoId: revisoes.EMOP, regime: "SEM_DESONERACAO" }] }, admin);
     await criarOrcamento(ex, { obraId: obra, titulo: "Da Ana", bases: [{ baseRevisaoId: revisoes.EMOP, regime: "SEM_DESONERACAO" }] }, ana);
 
-    const pa = await painelInicio(ex, { id: admin, permissoes: MODELOS[2].permissoes });
+    const pa = await painelInicio(ex, { id: admin, permissoes: MODELOS[2].permissoes, organizacaoId: ORG });
     expect(pa.indicadores).toMatchObject({ obras: 1, orcamentosEmElaboracao: 2, orcamentosFechados: 0, contratosVigentes: 0, medicoesAbertas: 0 });
     expect(pa.recentes.map((r) => r.titulo).sort()).toEqual(["Da Ana", "Do administrador"]);
     expect(pa.recentes[0]).toMatchObject({ tipo: "ORCAMENTO", situacao: "EM_ELABORACAO", href: expect.stringMatching(/^\/orcamentos\/revisao\//) });
     expect(pa.vigentes.map((b) => b.fonte).sort()).toEqual(["EMOP", "SINAPI"]);
     expect(pa.basesPublicadas).toBe(2);
 
-    const pn = await painelInicio(ex, { id: ana, permissoes: perm });
+    const pn = await painelInicio(ex, { id: ana, permissoes: perm, organizacaoId: ORG });
     expect(pn.recentes.map((r) => r.titulo)).toEqual(["Da Ana"]);
     expect(pn.pendentes).toEqual([]); // não é administrador
   });

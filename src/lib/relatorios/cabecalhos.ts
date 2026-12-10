@@ -1,7 +1,8 @@
 /**
  * Cabeçalhos (timbres) dos relatórios: logo + até 6 linhas de texto
  * (ex.: "Estado do Rio de Janeiro / Prefeitura Municipal de ...").
- * Cada obra pode escolher um; sem escolha, vale o cabeçalho padrão.
+ * Cada organização tem os seus (e o seu padrão). Cada obra pode escolher um
+ * da sua organização; sem escolha, vale o cabeçalho padrão da organização.
  * No fechamento da revisão o cabeçalho usado é gravado junto.
  */
 import type { Executor } from "../banco/executor";
@@ -30,12 +31,12 @@ export interface CabecalhoDocumento {
   logo: string | null;
 }
 
-export async function listarCabecalhos(ex: Executor, apenasAtivos = false): Promise<Cabecalho[]> {
+export async function listarCabecalhos(ex: Executor, organizacaoId: string, apenasAtivos = false): Promise<Cabecalho[]> {
   return ex.consulta<Cabecalho>(
     `SELECT c.id, c.nome, c.linhas, c.logo_tipo AS "logoTipo", c.logo_base64 AS "logoBase64", c.padrao, c.ativo,
             (SELECT count(*)::int FROM obra o WHERE o.cabecalho_id = c.id) AS obras
-       FROM cabecalho_relatorio c WHERE ($1::boolean = false OR c.ativo) ORDER BY c.padrao DESC, c.nome`,
-    [apenasAtivos],
+       FROM cabecalho_relatorio c WHERE c.organizacao_id = $2 AND ($1::boolean = false OR c.ativo) ORDER BY c.padrao DESC, c.nome`,
+    [apenasAtivos, organizacaoId],
   );
 }
 
@@ -58,6 +59,7 @@ export async function salvarCabecalho(
   ex: Executor,
   d: { id?: string | null; nome: string; linhas: string[]; logo?: { tipo: string; base64: string } | null; padrao: boolean },
   usuarioId: string,
+  organizacaoId: string,
 ): Promise<string> {
   const nome = d.nome.trim();
   if (nome.length < 2) throw new ErroCabecalho("Informe um nome para o cabeçalho.");
@@ -68,13 +70,16 @@ export async function salvarCabecalho(
     if (!d.id) throw new ErroCabecalho("Informe ao menos uma linha de texto ou o logo.");
   }
   const logo = d.logo ? validarLogo(d.logo.tipo, d.logo.base64) : d.logo;
-  const [dup] = await ex.consulta<{ id: string }>(`SELECT id FROM cabecalho_relatorio WHERE lower(nome) = lower($1) AND id IS DISTINCT FROM $2::uuid`, [nome, d.id ?? null]);
+  const [dup] = await ex.consulta<{ id: string }>(
+    `SELECT id FROM cabecalho_relatorio WHERE organizacao_id = $3 AND lower(nome) = lower($1) AND id IS DISTINCT FROM $2::uuid`, [nome, d.id ?? null, organizacaoId],
+  );
   if (dup) throw new ErroCabecalho("Já existe um cabeçalho com esse nome.");
   const id = d.id ?? crypto.randomUUID();
   const cmds = [];
-  if (d.padrao) cmds.push({ sql: `UPDATE cabecalho_relatorio SET padrao = false WHERE padrao AND id <> $1`, params: [id] });
+  if (d.id) cmds.push({ sql: `SELECT imp_exigir(EXISTS (SELECT 1 FROM cabecalho_relatorio WHERE id = $1 AND organizacao_id = $2), 'Cabeçalho não encontrado.')`, params: [id, organizacaoId] });
+  // um padrão por organização
+  if (d.padrao) cmds.push({ sql: `UPDATE cabecalho_relatorio SET padrao = false WHERE padrao AND id <> $1 AND organizacao_id = $2`, params: [id, organizacaoId] });
   if (d.id) {
-    cmds.push({ sql: `SELECT imp_exigir(EXISTS (SELECT 1 FROM cabecalho_relatorio WHERE id = $1), 'Cabeçalho não encontrado.')`, params: [id] });
     cmds.push({
       sql: `UPDATE cabecalho_relatorio SET nome = $2, linhas = $3::text[], padrao = $4, atualizado_em = now()
               ${logo === undefined ? "" : ", logo_tipo = $5, logo_base64 = $6"} WHERE id = $1`,
@@ -82,8 +87,8 @@ export async function salvarCabecalho(
     });
   } else {
     cmds.push({
-      sql: `INSERT INTO cabecalho_relatorio (id, nome, linhas, padrao, logo_tipo, logo_base64) VALUES ($1, $2, $3::text[], $4, $5, $6)`,
-      params: [id, nome, linhas, d.padrao, logo?.tipo ?? null, logo?.base64 ?? null],
+      sql: `INSERT INTO cabecalho_relatorio (id, nome, linhas, padrao, logo_tipo, logo_base64, organizacao_id) VALUES ($1, $2, $3::text[], $4, $5, $6, $7)`,
+      params: [id, nome, linhas, d.padrao, logo?.tipo ?? null, logo?.base64 ?? null, organizacaoId],
     });
   }
   // a auditoria registra o texto e se há logo (não a imagem)
@@ -92,9 +97,9 @@ export async function salvarCabecalho(
   return id;
 }
 
-export async function arquivarCabecalho(ex: Executor, id: string, ativo: boolean, usuarioId: string) {
+export async function arquivarCabecalho(ex: Executor, id: string, ativo: boolean, usuarioId: string, organizacaoId: string) {
   await ex.transacao([
-    { sql: `SELECT imp_exigir(EXISTS (SELECT 1 FROM cabecalho_relatorio WHERE id = $1), 'Cabeçalho não encontrado.')`, params: [id] },
+    { sql: `SELECT imp_exigir(EXISTS (SELECT 1 FROM cabecalho_relatorio WHERE id = $1 AND organizacao_id = $2), 'Cabeçalho não encontrado.')`, params: [id, organizacaoId] },
     { sql: `UPDATE cabecalho_relatorio SET ativo = $2, padrao = padrao AND $2, atualizado_em = now() WHERE id = $1`, params: [id, ativo] },
     comandoAuditoria({ usuarioId, acao: ativo ? "CABECALHO_REATIVADO" : "CABECALHO_ARQUIVADO", entidade: "cabecalho_relatorio", entidadeId: id }),
   ]);
@@ -105,11 +110,12 @@ const paraDocumento = (c: { linhas: string[]; logoTipo: string | null; logoBase6
   logo: c.logoTipo && c.logoBase64 ? `data:${c.logoTipo};base64,${c.logoBase64}` : null,
 });
 
-/** Cabeçalho atual de uma obra: o escolhido (se ativo) ou o padrão. */
+/** Cabeçalho atual de uma obra: o escolhido (se ativo) ou o padrão da organização da obra. */
 export async function cabecalhoDaObra(ex: Executor, obraId: string): Promise<CabecalhoDocumento | null> {
   const [c] = await ex.consulta<{ linhas: string[]; logoTipo: string | null; logoBase64: string | null }>(
     `SELECT c.linhas, c.logo_tipo AS "logoTipo", c.logo_base64 AS "logoBase64" FROM cabecalho_relatorio c
-      WHERE c.ativo AND (c.id = (SELECT cabecalho_id FROM obra WHERE id = $1) OR c.padrao)
+      WHERE c.ativo AND c.organizacao_id = (SELECT organizacao_id FROM obra WHERE id = $1)
+        AND (c.id = (SELECT cabecalho_id FROM obra WHERE id = $1) OR c.padrao)
       ORDER BY (c.id = (SELECT cabecalho_id FROM obra WHERE id = $1)) DESC NULLS LAST LIMIT 1`,
     [obraId],
   );

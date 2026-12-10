@@ -9,6 +9,7 @@ import { montarRelatorio } from "@/lib/relatorios/montar";
 import { arquivo } from "../importacao/ajuda";
 import { prisma } from "./ajuda";
 import { carregarAmostras, importarPublicar } from "./carga";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 const DIR = path.join(__dirname, "../fixtures/siurb");
 let ex: Executor;
@@ -36,7 +37,7 @@ describe("SIURB-SP no banco", () => {
   });
 
   it("orçamento e CPU com a composição publicada", async () => {
-    const obra = await criarObra(ex, { nome: "Obra SP", uf: "SP" }, u);
+    const obra = await criarObra(ex, { nome: "Obra SP", uf: "SP" }, u, ORG);
     const o = await criarOrcamento(ex, { obraId: obra, titulo: "Limpeza", bases: [{ baseRevisaoId: rev, regime: "SEM_DESONERACAO" }] }, u);
     let v = (await carregarRevisao(ex, o.revisaoId)).revisao.versao;
     const et = await criarEtapa(ex, o.revisaoId, v, { titulo: "Preliminares" }, u); v = et.versao;

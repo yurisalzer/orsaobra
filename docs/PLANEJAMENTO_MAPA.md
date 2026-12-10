@@ -312,16 +312,16 @@ mexe no banco de produção é feito um backup novo (`docs/BACKUP.md`).
 
 | Etapa | Conteúdo | Situação |
 |---|---|---|
-| **1. Fundação** | Tabelas de organização e de membros (com a marca de gestor); dono (`organizacao_id`) em obras, empresas, itens próprios, BDIs e cabeçalhos; Prefeitura Municipal de Macaé criada com todos os dados e usuários atuais; tela "Organizações" para o administrador | Em andamento |
-| 2. Isolamento | Filtro por organização em todas as consultas do servidor; escolha da organização ativa por quem participa de mais de uma; testes que tentam ler dados de outra organização | — |
+| **1. Fundação** | Tabelas de organização e de membros (com a marca de gestor); dono (`organizacao_id`) em obras, empresas, itens próprios, BDIs e cabeçalhos; Prefeitura Municipal de Macaé criada com todos os dados e usuários atuais; tela "Organizações" para o administrador | Concluída (10/12/2026) |
+| **2. Isolamento** | Filtro por organização em todas as consultas do servidor; escolha da organização ativa por quem participa de mais de uma; testes que tentam ler dados de outra organização | Concluída (10/12/2026) |
 | 3. Cadastro com CNPJ | Campo CNPJ no cadastro; pedido de organização nova (liberado pelo administrador); pedido de acesso a organização existente (aprovado pelo gestor); usuário individual | — |
 | 4. Gestores e permissões | Permissões por organização; gestor administra os usuários da sua organização; troca de gestor; bloqueio da retirada do último gestor | — |
 
-**Regras transitórias da etapa 1** (valem só enquanto existir uma única
-organização e são retiradas na etapa 2):
+**Regras da etapa 1** (fundação):
 
-- O dono dos registros novos é preenchido pelo banco com a organização
-  padrão (Macaé). O sistema continua funcionando exatamente como antes.
+- ~~O dono dos registros novos é preenchido pelo banco com a organização
+  padrão (Macaé).~~ Retirada na etapa 2: o servidor grava a organização
+  ativa e o banco recusa registro sem dono.
 - Usuários criados pelo administrador, ou liberados por ele após o
   autocadastro, entram na organização padrão.
 - Os gestores iniciais de Macaé são os usuários com a permissão "Usuários e
@@ -330,3 +330,35 @@ organização e são retiradas na etapa 2):
   informar na tela "Organizações".
 - A unicidade do CNPJ das empresas contratadas e do nome do perfil de BDI
   passa a valer por organização.
+
+**Como ficou a etapa 2** (isolamento):
+
+- **Organização ativa.** Cada usuário trabalha numa organização por vez. Quem
+  participa de mais de uma (e o administrador geral, que vê todas as ativas)
+  escolhe no seletor do topo; a troca volta ao início. Sem escolha, vale a
+  primeira de que é membro. Quem não pertence a nenhuma organização ativa vê
+  a página "Sem organização".
+- **Leitura.** Listas, painel inicial, busca de itens, conferência de códigos
+  na importação, "usado em" e as páginas por endereço mostram só os registros
+  da organização ativa. Orçamento, contrato, obra, empresa, BDI, cabeçalho ou
+  item próprio de outra organização é tratado como "não encontrado" — também
+  para o administrador.
+- **Escrita.** Todo registro novo recebe a organização ativa. Alterar,
+  arquivar, excluir ou usar como referência (obra, BDI, cabeçalho, empresa,
+  item próprio, componente de composição, obra de destino da cópia) só vale
+  para registros da mesma organização.
+- **Compartilhamento.** A lista de usuários do botão "Acesso" e a concessão
+  de acesso ficam restritas aos membros da organização do orçamento/contrato.
+- **Unicidade por organização.** Nome e cabeçalho padrão (um por
+  organização), CNPJ de empresa, nome de BDI e número de contrato (este por
+  gatilho no banco, pois o contrato pertence à organização pela obra).
+- **Compartilhados entre todas as organizações (por decisão):** bases de
+  referência oficiais (SINAPI, EMOP etc.) e suas importações, e os regimes de
+  execução do contrato.
+- **Limite conhecido:** o código de item próprio continua único no sistema
+  inteiro (índice da tabela de itens). Se outra organização já usa o código,
+  a mensagem diz apenas que o código "não está disponível", sem revelar o
+  item. Tornar o código único por organização fica para quando for preciso.
+- **Ainda globais até a etapa 4:** as permissões e a tela de usuários (o
+  administrador geral é quem tem "Usuários e permissões").
+

@@ -116,17 +116,23 @@ const inserirResponsaveis = (id: string, v: ReturnType<typeof validar>) => ({
   params: [id, JSON.stringify(v.responsaveis)],
 });
 
-async function cnpjLivre(ex: Executor, cnpj: string, exceto: string | null) {
-  const [r] = await ex.consulta<{ razao: string }>(`SELECT razao_social AS razao FROM empresa WHERE cnpj = $1 AND ($2::uuid IS NULL OR id <> $2)`, [cnpj, exceto]);
+/** O CNPJ não se repete entre as empresas da mesma organização. */
+async function cnpjLivre(ex: Executor, cnpj: string, organizacaoId: string, exceto: string | null) {
+  const [r] = await ex.consulta<{ razao: string }>(
+    `SELECT razao_social AS razao FROM empresa WHERE organizacao_id = $3 AND cnpj = $1 AND ($2::uuid IS NULL OR id <> $2)`, [cnpj, exceto, organizacaoId],
+  );
   if (r) throw new ErroEmpresa(`Já existe empresa cadastrada com o CNPJ ${formatarCnpj(cnpj)} (${r.razao}).`);
 }
 
-export async function criarEmpresa(ex: Executor, d: DadosEmpresa, usuarioId: string): Promise<string> {
+export async function criarEmpresa(ex: Executor, d: DadosEmpresa, usuarioId: string, organizacaoId: string): Promise<string> {
   const v = validar(d);
-  await cnpjLivre(ex, v.cnpj, null);
+  await cnpjLivre(ex, v.cnpj, organizacaoId, null);
   const id = crypto.randomUUID();
   await ex.transacao([
-    { sql: `INSERT INTO empresa (id, razao_social, cnpj, criado_por_id) VALUES ($1, $2, $3, $4)`, params: [id, v.razaoSocial, v.cnpj, usuarioId] },
+    {
+      sql: `INSERT INTO empresa (id, razao_social, cnpj, criado_por_id, organizacao_id) VALUES ($1, $2, $3, $4, $5)`,
+      params: [id, v.razaoSocial, v.cnpj, usuarioId, organizacaoId],
+    },
     { sql: `UPDATE empresa SET ${COLUNAS} WHERE id = $1`, params: valores(id, v) },
     inserirResponsaveis(id, v),
     comandoAuditoria({ usuarioId, acao: "EMPRESA_CRIADA", entidade: "empresa", entidadeId: id, depois: { razaoSocial: v.razaoSocial, cnpj: v.cnpj, responsaveis: v.responsaveis.length } }),
@@ -134,12 +140,12 @@ export async function criarEmpresa(ex: Executor, d: DadosEmpresa, usuarioId: str
   return id;
 }
 
-export async function alterarEmpresa(ex: Executor, id: string, versao: number, d: DadosEmpresa, usuarioId: string) {
+export async function alterarEmpresa(ex: Executor, id: string, versao: number, d: DadosEmpresa, usuarioId: string, organizacaoId: string) {
   const v = validar(d);
-  const [atual] = await ex.consulta<{ versao: number }>(`SELECT versao FROM empresa WHERE id = $1`, [id]);
+  const [atual] = await ex.consulta<{ versao: number }>(`SELECT versao FROM empresa WHERE id = $1 AND organizacao_id = $2`, [id, organizacaoId]);
   if (!atual) throw new ErroEmpresa("Empresa não encontrada.");
   if (atual.versao !== versao) throw new ErroEmpresa("A empresa foi alterada por outra pessoa. Recarregue a página.");
-  await cnpjLivre(ex, v.cnpj, id);
+  await cnpjLivre(ex, v.cnpj, organizacaoId, id);
   await ex.transacao([
     { sql: `UPDATE empresa SET ${COLUNAS}, versao = versao + 1, atualizado_em = now() WHERE id = $1 AND versao = $20`, params: [...valores(id, v), versao] },
     { sql: `DELETE FROM empresa_responsavel WHERE empresa_id = $1`, params: [id] },
@@ -148,9 +154,11 @@ export async function alterarEmpresa(ex: Executor, id: string, versao: number, d
   ]);
 }
 
-export async function definirEmpresaAtiva(ex: Executor, id: string, ativo: boolean, usuarioId: string) {
+export async function definirEmpresaAtiva(ex: Executor, id: string, ativo: boolean, usuarioId: string, organizacaoId: string) {
+  const [e] = await ex.consulta<{ id: string }>(`SELECT id FROM empresa WHERE id = $1 AND organizacao_id = $2`, [id, organizacaoId]);
+  if (!e) throw new ErroEmpresa("Empresa não encontrada.");
   await ex.transacao([
-    { sql: `UPDATE empresa SET ativo = $2, versao = versao + 1, atualizado_em = now() WHERE id = $1`, params: [id, ativo] },
+    { sql: `UPDATE empresa SET ativo = $2, versao = versao + 1, atualizado_em = now() WHERE id = $1 AND organizacao_id = $3`, params: [id, ativo, organizacaoId] },
     comandoAuditoria({ usuarioId, acao: ativo ? "EMPRESA_REATIVADA" : "EMPRESA_DESATIVADA", entidade: "empresa", entidadeId: id }),
   ]);
 }
@@ -160,7 +168,7 @@ export interface EmpresaResumo {
   responsavel: string | null; responsaveis: number; contratos: number;
 }
 
-export async function listarEmpresas(ex: Executor, busca = "", incluirInativas = true): Promise<EmpresaResumo[]> {
+export async function listarEmpresas(ex: Executor, organizacaoId: string, busca = "", incluirInativas = true): Promise<EmpresaResumo[]> {
   const termo = busca.trim();
   const digitos = termo.replace(/\D/g, "");
   const r = await ex.consulta<EmpresaResumo>(
@@ -169,12 +177,12 @@ export async function listarEmpresas(ex: Executor, busca = "", incluirInativas =
             (SELECT count(*)::int FROM empresa_responsavel r WHERE r.empresa_id = e.id) AS responsaveis,
             (SELECT count(*)::int FROM contrato c WHERE c.empresa_id = e.id) AS contratos
        FROM empresa e
-      WHERE ($2 OR e.ativo)
+      WHERE e.organizacao_id = $4 AND ($2 OR e.ativo)
         AND ($1 = '' OR lower(f_unaccent(concat_ws(' ', e.razao_social, e.nome_fantasia, e.municipio))) LIKE '%' || lower(f_unaccent($1)) || '%'
              OR ($3 <> '' AND e.cnpj LIKE '%' || $3 || '%')
              OR EXISTS (SELECT 1 FROM empresa_responsavel r WHERE r.empresa_id = e.id AND lower(f_unaccent(r.nome || ' ' || r.registro)) LIKE '%' || lower(f_unaccent($1)) || '%'))
       ORDER BY e.ativo DESC, e.razao_social`,
-    [termo, incluirInativas, digitos.length >= 3 ? digitos : ""],
+    [termo, incluirInativas, digitos.length >= 3 ? digitos : "", organizacaoId],
   );
   return r;
 }
@@ -183,7 +191,7 @@ export interface EmpresaCompleta extends Omit<DadosEmpresa, "responsaveis"> {
   id: string; ativo: boolean; versao: number; criadoPor: string | null; criadoEm: string; atualizadoEm: string; responsaveis: (ResponsavelTecnico & { id: string })[];
 }
 
-export async function carregarEmpresa(ex: Executor, id: string): Promise<EmpresaCompleta> {
+export async function carregarEmpresa(ex: Executor, id: string, organizacaoId: string): Promise<EmpresaCompleta> {
   const [e] = await ex.consulta<Omit<EmpresaCompleta, "responsaveis">>(
     `SELECT e.id, e.razao_social AS "razaoSocial", e.nome_fantasia AS "nomeFantasia", e.cnpj, e.inscricao_estadual AS "inscricaoEstadual",
             e.inscricao_municipal AS "inscricaoMunicipal", e.cep, e.logradouro, e.numero, e.complemento, e.bairro, e.municipio, e.uf, e.telefone, e.email,
@@ -191,7 +199,7 @@ export async function carregarEmpresa(ex: Executor, id: string): Promise<Empresa
             e.ativo, e.versao, u.nome AS "criadoPor",
             to_char(e.criado_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI') AS "criadoEm",
             to_char(e.atualizado_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI') AS "atualizadoEm"
-       FROM empresa e LEFT JOIN usuario u ON u.id = e.criado_por_id WHERE e.id = $1`, [id],
+       FROM empresa e LEFT JOIN usuario u ON u.id = e.criado_por_id WHERE e.id = $1 AND e.organizacao_id = $2`, [id, organizacaoId],
   );
   if (!e) throw new ErroEmpresa("Empresa não encontrada.");
   const responsaveis = await ex.consulta<ResponsavelTecnico & { id: string }>(
@@ -206,14 +214,15 @@ export interface EmpresaParaContrato {
   responsaveis: { nome: string; registro: string; email: string | null; telefone: string | null; principal: boolean }[];
 }
 
-export async function empresasParaContrato(ex: Executor): Promise<EmpresaParaContrato[]> {
+export async function empresasParaContrato(ex: Executor, organizacaoId: string): Promise<EmpresaParaContrato[]> {
   return ex.consulta<EmpresaParaContrato>(
     `SELECT e.id, e.razao_social AS "razaoSocial", e.cnpj,
             nullif(concat_ws(', ', e.logradouro, e.numero, e.complemento, e.bairro, concat_ws('/', e.municipio, e.uf)), '') AS endereco,
             coalesce((SELECT jsonb_agg(jsonb_build_object('nome', r.nome, 'registro', r.conselho || ' ' || r.registro || coalesce('/' || r.uf_registro, ''),
                      'email', r.email, 'telefone', r.telefone, 'principal', r.principal) ORDER BY r.principal DESC, r.ordem)
                        FROM empresa_responsavel r WHERE r.empresa_id = e.id), '[]'::jsonb) AS responsaveis
-       FROM empresa e WHERE e.ativo ORDER BY e.razao_social`,
+       FROM empresa e WHERE e.ativo AND e.organizacao_id = $1 ORDER BY e.razao_social`,
+    [organizacaoId],
   );
 }
 

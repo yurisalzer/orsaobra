@@ -20,7 +20,7 @@ export default async function PaginaContrato({ params }: { params: Promise<{ id:
   const acesso = await acessoA(ex, "contrato", id, u);
   if (!acesso) notFound();
   if (!acesso.ver) return <SemAcessoItem tipo="contrato" voltar="/contratos" />;
-  const [empresas, regimes] = temPermissao(u, "MEDICOES_EDITAR") ? await Promise.all([empresasParaContrato(ex), listarRegimes(ex)]) : [[], []];
+  const [empresas, regimes] = temPermissao(u, "MEDICOES_EDITAR") ? await Promise.all([empresasParaContrato(ex, u.organizacaoId), listarRegimes(ex)]) : [[], []];
   const e = await carregarContrato(ex, id).catch((err) => { if (err instanceof ErroContrato) return null; throw err; });
   if (!e) notFound();
   return (

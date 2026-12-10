@@ -9,6 +9,7 @@ import { prisma } from "./ajuda";
 import { carregarAmostras, importarPublicar } from "./carga";
 import { identificar, lerEmLotes } from "@/lib/importacao/processar";
 import { confirmarImportacao, gravarLote, iniciarImportacao, opcaoComposicoesAnteriores, publicarBase, validarBase, validarImportacao } from "@/lib/importacao/servico";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 let ex: Executor;
 let u: string;
@@ -43,7 +44,7 @@ describe("SCO-Rio no banco", () => {
   });
 
   it("orçamento sem e com desoneração; CPU mostra a composição e o percentual sobre a mão de obra", async () => {
-    const obra = await criarObra(ex, { nome: "Escola municipal" }, u);
+    const obra = await criarObra(ex, { nome: "Escola municipal" }, u, ORG);
     const o = await criarOrcamento(ex, { obraId: obra, titulo: "Sondagens", bases: [{ baseRevisaoId: rev, regime: "SEM_DESONERACAO" }] }, u);
     let v = (await carregarRevisao(ex, o.revisaoId)).revisao.versao;
     const et = await criarEtapa(ex, o.revisaoId, v, { titulo: "Sondagens" }, u); v = et.versao;
@@ -93,7 +94,7 @@ describe("SCO-Rio no banco", () => {
     expect(resumo.composicoesMantidas).toMatchObject({ competencia: "09/2026", quantidade: 10 });
 
     // CPU na base nova: mesma composição, preço do insumo de 10/2026
-    const obra = await criarObra(ex, { nome: "Obra 10/2026" }, u);
+    const obra = await criarObra(ex, { nome: "Obra 10/2026" }, u, ORG);
     const orc = await criarOrcamento(ex, { obraId: obra, titulo: "Sondagens 10/2026", bases: [{ baseRevisaoId: ini.baseRevisaoId, regime: "SEM_DESONERACAO" }] }, u);
     let v = (await carregarRevisao(ex, orc.revisaoId)).revisao.versao;
     const et = await criarEtapa(ex, orc.revisaoId, v, { titulo: "Sondagens" }, u); v = et.versao;

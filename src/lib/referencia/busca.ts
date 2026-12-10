@@ -5,6 +5,8 @@ export interface FiltroBusca {
   /** Revisões de base a consultar (uma por fonte). */
   revisoes: string[];
   incluirProprios: boolean;
+  /** Organização cujos itens próprios entram na busca (sem ela, nenhum item próprio). */
+  organizacaoId?: string | null;
   tipo?: "INSUMO" | "COMPOSICAO" | null;
   /**
    * Só itens com preço publicado no regime adotado em cada revisão (ou preço
@@ -57,7 +59,7 @@ export async function buscarItens(ex: Executor, f: FiltroBusca): Promise<{ itens
   if (!todos && !porCodigo && palavras.length === 0) return { itens: [], total: 0 };
 
   // 1º filtra pelo texto/código (índices trigram), depois restringe às revisões escolhidas.
-  const params: unknown[] = [f.revisoes, f.incluirProprios, f.tipo ?? null, limite, deslocamento];
+  const params: unknown[] = [f.revisoes, f.incluirProprios && !!f.organizacaoId, f.tipo ?? null, limite, deslocamento, f.organizacaoId ?? null];
   let filtroRegime = "";
   if (f.regimeAdotado) {
     params.push(JSON.stringify(Object.fromEntries(f.regimeAdotado.map((r) => [r.revisaoId, r.regime]))));
@@ -70,7 +72,7 @@ export async function buscarItens(ex: Executor, f: FiltroBusca): Promise<{ itens
   if (todos) {
     // todos os itens presentes nas revisões escolhidas (consulta por conjuntos, sem verificação item a item)
     alvo = `SELECT item_id FROM base_item WHERE base_revisao_id = ANY($1::uuid[])
-            UNION SELECT item_id FROM item_proprio WHERE $2 AND ativo`;
+            UNION SELECT item_id FROM item_proprio WHERE $2 AND ativo AND organizacao_id = $6::uuid`;
   } else if (porCodigo) {
     params.push(texto.toUpperCase().replace(/[%_\\]/g, "").replace(/\s+/g, " ") + "%");
     alvo = `SELECT ir.id AS item_id FROM item_referencia ir WHERE ir.codigo LIKE $${params.length}`;
@@ -90,7 +92,7 @@ export async function buscarItens(ex: Executor, f: FiltroBusca): Promise<{ itens
         FROM alvo JOIN item_referencia ir ON ir.id = alvo.item_id
         JOIN fonte fo ON fo.id = ir.fonte_id
         LEFT JOIN revs ON revs.fonte_id = ir.fonte_id
-       WHERE (revs.revisao_id IS NOT NULL OR ($2 AND fo.codigo = 'PROPRIA' AND EXISTS (SELECT 1 FROM item_proprio ip WHERE ip.item_id = ir.id AND ip.ativo)))
+       WHERE (revs.revisao_id IS NOT NULL OR ($2 AND fo.codigo = 'PROPRIA' AND EXISTS (SELECT 1 FROM item_proprio ip WHERE ip.item_id = ir.id AND ip.ativo AND ip.organizacao_id = $6::uuid)))
          AND ($3::text IS NULL OR ir.tipo::text = $3)),
     presentes AS (
       SELECT c.* FROM candidatos c

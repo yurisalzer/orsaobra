@@ -4,6 +4,7 @@ import { executor } from "@/lib/banco/servidor";
 import { TemaSeletor } from "../TemaSeletor";
 import { BuscaTopo } from "./BuscaTopo";
 import { MenuLateral, type GrupoMenu, type ItemMenu } from "./MenuLateral";
+import { SeletorOrganizacao } from "./SeletorOrganizacao";
 
 type Item = ItemMenu & { permissao?: Permissao; semPermissao?: "ocultar" | "desabilitar" };
 
@@ -56,6 +57,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
           <MenuLateral grupos={montarMenu(u)} />
           {consulta ? <BuscaTopo fontes={fontes} /> : <div className="flex-1" />}
           <div className="ml-auto flex items-center gap-3 text-sm">
+            <SeletorOrganizacao organizacoes={u.organizacoes} ativa={u.organizacaoId} />
             <TemaSeletor />
             <span className="hidden font-semibold text-slate-800 sm:inline">{u.nome}</span>
             <span className="rounded-full bg-marca-50 px-2 py-0.5 text-xs text-marca-700">{rotuloPerfil(u.permissoes)}</span>

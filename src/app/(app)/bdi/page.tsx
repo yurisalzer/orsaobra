@@ -6,8 +6,8 @@ import { ListaBdi } from "./ListaBdi";
 export const dynamic = "force-dynamic";
 
 export default async function PaginaBdi() {
-  await exigirUsuario("BDI");
-  const perfis = await listarPerfis(await executor());
+  const u = await exigirUsuario("BDI");
+  const perfis = await listarPerfis(await executor(), false, u.organizacaoId);
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Perfis de BDI</h1>

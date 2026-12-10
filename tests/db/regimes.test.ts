@@ -4,6 +4,7 @@ import { carregarContrato, criarContratoDaPlanilha, alterarDadosContrato } from 
 import { criarRegime, listarRegimes } from "@/lib/contratos/regimes";
 import { criarObra } from "@/lib/orcamento/servico";
 import { limparBanco, prisma } from "./ajuda";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 let ex: Executor;
 let u: string;
@@ -31,7 +32,7 @@ describe("regimes de execução", () => {
     expect((await listarRegimes(ex)).at(-1)!.nome).toBe("Regime especial de teste");
 
     // contrato com regime
-    const obra = await criarObra(ex, { nome: "Obra" }, u);
+    const obra = await criarObra(ex, { nome: "Obra" }, u, ORG);
     const unit = r[0];
     const c = await criarContratoDaPlanilha(ex, { obraId: obra, numero: "R-1", objeto: "Objeto", regimeId: unit.id }, {
       arquivo: "p.xlsx", grupos: [{ chave: "g", titulo: "G", paiChave: null }],

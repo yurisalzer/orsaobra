@@ -12,6 +12,7 @@ import { arquivarCabecalho, listarCabecalhos, salvarCabecalho, validarLogo } fro
 import { readFileSync } from "node:fs";
 import { prisma } from "./ajuda";
 import { carregarAmostras } from "./carga";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 let ex: Executor;
 let u: string;
@@ -39,8 +40,8 @@ beforeAll(async () => {
       { tipo: "DF", nome: "Despesas financeiras", percentual: "1,23" }, { tipo: "L", nome: "Lucro", percentual: "7,4" },
       { tipo: "I", nome: "PIS", percentual: "0,65" }, { tipo: "I", nome: "COFINS", percentual: "3" }, { tipo: "I", nome: "ISS", percentual: "2" },
     ],
-  }, u);
-  const obra = await criarObra(ex, { nome: "Creche Modelo", codigo: "OB-77", processo: "SEI-77/2026", endereco: "Rua B, 2", municipio: "Niterói", orgaoSolicitante: "SME" }, u);
+  }, u, ORG);
+  const obra = await criarObra(ex, { nome: "Creche Modelo", codigo: "OB-77", processo: "SEI-77/2026", endereco: "Rua B, 2", municipio: "Niterói", orgaoSolicitante: "SME" }, u, ORG);
   const o = await criarOrcamento(ex, { obraId: obra, codigo: "0007", titulo: "Reforma", bdiPerfilId: perfil, bases: [{ baseRevisaoId: rev.EMOP, regime: "SEM_DESONERACAO" }, { baseRevisaoId: rev.SINAPI, regime: "SEM_DESONERACAO" }] }, u);
   r1 = o.revisaoId;
   const e1 = await criarEtapa(ex, r1, v, { titulo: "Serviços preliminares" }, u); v = e1.versao;
@@ -115,8 +116,8 @@ describe("relatórios (revisão em elaboração)", () => {
     const propria = await salvarComposicaoPropria(ex, {
       codigo: "P-REL-01", descricao: "Serviço próprio do relatório", unidade: "M2",
       componentes: [{ itemId: await idDe("01.001.0001-0"), coeficiente: "0,5", memoria: "4 h ÷ 8 m² (produção diária) = 0,5" }, { itemId: await idDe("36178"), coeficiente: "2" }],
-    }, u);
-    const obra = await criarObra(ex, { nome: "Obra das próprias" }, u);
+    }, u, ORG);
+    const obra = await criarObra(ex, { nome: "Obra das próprias" }, u, ORG);
     const o = await criarOrcamento(ex, { obraId: obra, titulo: "Com própria", bases: [{ baseRevisaoId: rev.EMOP, regime: "SEM_DESONERACAO" }, { baseRevisaoId: rev.SINAPI, regime: "SEM_DESONERACAO" }] }, u);
     let w = 1;
     const et = await criarEtapa(ex, o.revisaoId, w, { titulo: "Única" }, u); w = et.versao;
@@ -220,16 +221,16 @@ describe("cabeçalhos dos relatórios", () => {
     expect(() => validarLogo("image/png", Buffer.from("GIF89a....").toString("base64"))).toThrow(/PNG ou JPEG/);
     expect(() => validarLogo("image/jpeg", png)).toThrow(/não corresponde/);
     expect(() => validarLogo("image/png", Buffer.concat([readFileSync("tests/fixtures/logo.png"), Buffer.alloc(600 * 1024)]).toString("base64"))).toThrow(/512 KB/);
-    await expect(salvarCabecalho(ex, { nome: "x", linhas: [], padrao: false }, u)).rejects.toThrow(/nome/);
-    await expect(salvarCabecalho(ex, { nome: "Vazio", linhas: [" "], padrao: false }, u)).rejects.toThrow(/ao menos uma linha/);
-    await expect(salvarCabecalho(ex, { nome: "Muitas", linhas: ["1", "2", "3", "4", "5", "6", "7"], padrao: false }, u)).rejects.toThrow(/no máximo 6/);
+    await expect(salvarCabecalho(ex, { nome: "x", linhas: [], padrao: false }, u, ORG)).rejects.toThrow(/nome/);
+    await expect(salvarCabecalho(ex, { nome: "Vazio", linhas: [" "], padrao: false }, u, ORG)).rejects.toThrow(/ao menos uma linha/);
+    await expect(salvarCabecalho(ex, { nome: "Muitas", linhas: ["1", "2", "3", "4", "5", "6", "7"], padrao: false }, u, ORG)).rejects.toThrow(/no máximo 6/);
   });
 
   it("padrão único; a obra usa o padrão ou o escolhido; aparece no relatório", async () => {
-    macae = await salvarCabecalho(ex, { nome: "Macaé SEMINF", linhas: ["Estado do Rio de Janeiro", "Prefeitura Municipal de Macaé", "Secretaria Municipal de Infraestrutura", "Secretaria Executiva de Obras"], logo: { tipo: "image/png", base64: png }, padrao: true }, u);
-    outro = await salvarCabecalho(ex, { nome: "Outro órgão", linhas: ["Governo do Estado"], padrao: true }, u);
-    await expect(salvarCabecalho(ex, { nome: "macaé seminf", linhas: ["x"], padrao: false }, u)).rejects.toThrow(/Já existe/);
-    let l = await listarCabecalhos(ex);
+    macae = await salvarCabecalho(ex, { nome: "Macaé SEMINF", linhas: ["Estado do Rio de Janeiro", "Prefeitura Municipal de Macaé", "Secretaria Municipal de Infraestrutura", "Secretaria Executiva de Obras"], logo: { tipo: "image/png", base64: png }, padrao: true }, u, ORG);
+    outro = await salvarCabecalho(ex, { nome: "Outro órgão", linhas: ["Governo do Estado"], padrao: true }, u, ORG);
+    await expect(salvarCabecalho(ex, { nome: "macaé seminf", linhas: ["x"], padrao: false }, u, ORG)).rejects.toThrow(/Já existe/);
+    let l = await listarCabecalhos(ex, ORG);
     expect(l.filter((c) => c.padrao).map((c) => c.nome)).toEqual(["Outro órgão"]);
     // sem escolha na obra: padrão
     let d = await montarRelatorio(ex, r1, "sintetico", opc);
@@ -237,20 +238,20 @@ describe("cabeçalhos dos relatórios", () => {
     // obra escolhe Macaé
     const obra = (await carregarRevisao(ex, r1)).orcamento.obraId;
     const base = { nome: "Creche Modelo", codigo: "OB-77", processo: "SEI-77/2026", endereco: "Rua B, 2", municipio: "Niterói", orgaoSolicitante: "SME" };
-    await alterarObra(ex, obra, base, { ...base, cabecalhoId: macae }, u);
+    await alterarObra(ex, obra, base, { ...base, cabecalhoId: macae }, u, ORG);
     d = await montarRelatorio(ex, r1, "sintetico", opc);
     expect(d.cabecalho!.linhas[1]).toBe("Prefeitura Municipal de Macaé");
     expect(d.cabecalho!.logo).toBe(`data:image/png;base64,${png}`);
     // editar sem mandar o logo mantém o logo
-    await salvarCabecalho(ex, { id: macae, nome: "Macaé SEMINF", linhas: ["Estado do Rio de Janeiro", "Prefeitura Municipal de Macaé"], padrao: false }, u);
-    l = await listarCabecalhos(ex);
+    await salvarCabecalho(ex, { id: macae, nome: "Macaé SEMINF", linhas: ["Estado do Rio de Janeiro", "Prefeitura Municipal de Macaé"], padrao: false }, u, ORG);
+    l = await listarCabecalhos(ex, ORG);
     expect(l.find((c) => c.id === macae)).toMatchObject({ logoTipo: "image/png", obras: 1, linhas: ["Estado do Rio de Janeiro", "Prefeitura Municipal de Macaé"] });
     // arquivado: volta ao padrão
-    await arquivarCabecalho(ex, macae, false, u);
+    await arquivarCabecalho(ex, macae, false, u, ORG);
     expect((await montarRelatorio(ex, r1, "bdi", opc)).cabecalho!.linhas).toEqual(["Governo do Estado"]);
-    await arquivarCabecalho(ex, macae, true, u);
+    await arquivarCabecalho(ex, macae, true, u, ORG);
     expect((await montarRelatorio(ex, r1, "bdi", opc)).cabecalho!.linhas[1]).toBe("Prefeitura Municipal de Macaé");
-    await alterarObra(ex, obra, { ...base, cabecalhoId: macae }, base, u);
+    await alterarObra(ex, obra, { ...base, cabecalhoId: macae }, base, u, ORG);
     void outro;
   });
 });
@@ -261,11 +262,11 @@ describe("relatórios (revisão fechada)", () => {
     // o cabeçalho usado fica gravado no fechamento
     const cabAntes = (await montarRelatorio(ex, r1, "sintetico", opc)).cabecalho;
     expect(cabAntes).toEqual({ linhas: ["Governo do Estado"], logo: null });
-    const padrao = (await listarCabecalhos(ex)).find((c) => c.padrao)!;
-    await salvarCabecalho(ex, { id: padrao.id, nome: padrao.nome, linhas: ["Governo do Estado — novo texto"], padrao: true }, u);
+    const padrao = (await listarCabecalhos(ex, ORG)).find((c) => c.padrao)!;
+    await salvarCabecalho(ex, { id: padrao.id, nome: padrao.nome, linhas: ["Governo do Estado — novo texto"], padrao: true }, u, ORG);
     expect((await montarRelatorio(ex, r1, "sintetico", opc)).cabecalho).toEqual(cabAntes);
     const obra = (await carregarRevisao(ex, r1)).orcamento.obraId;
-    await alterarObra(ex, obra, { nome: "Creche Modelo", codigo: "OB-77", processo: "SEI-77/2026", endereco: "Rua B, 2", municipio: "Niterói", orgaoSolicitante: "SME" }, { nome: "Creche Modelo (novo nome)", codigo: "OB-78" }, u);
+    await alterarObra(ex, obra, { nome: "Creche Modelo", codigo: "OB-77", processo: "SEI-77/2026", endereco: "Rua B, 2", municipio: "Niterói", orgaoSolicitante: "SME" }, { nome: "Creche Modelo (novo nome)", codigo: "OB-78" }, u, ORG);
     const d = await montarRelatorio(ex, r1, "sintetico", opc);
     expect(d.identificacao.flat().find((x) => x.rotulo === "Obra")!.valor).toBe("OB-77");
     expect(d.identificacao.flat().find((x) => x.rotulo === "Revisão")!.valor).toMatch(/fechada em/);

@@ -8,6 +8,7 @@ import {
 } from "@/lib/medicoes/servico";
 import { dadosBoletim, dadosDesembolso, estadoDesembolso, lerAssinaturas, salvarAssinaturas, salvarDesembolso } from "@/lib/medicoes/relatorios";
 import { limparBanco, prisma } from "./ajuda";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 let ex: Executor;
 let u: string;
@@ -26,7 +27,7 @@ afterAll(async () => { await ex.encerrar?.(); await prisma.$disconnect(); });
 async function contrato(numero: string, regime: "QUANTIDADE" | "PERCENTUAL") {
   const regimes = await listarRegimes(ex);
   const r = regimes.find((x) => x.medicao === regime)!;
-  const obra = await criarObra(ex, { nome: `Obra ${numero}` }, u);
+  const obra = await criarObra(ex, { nome: `Obra ${numero}` }, u, ORG);
   const id = await criarContratoDaPlanilha(ex, { obraId: obra, numero, objeto: "Reforma", regimeId: r.id, dataOs: "2026-10-10" }, {
     arquivo: "p.xlsx", grupos: [{ chave: "g", titulo: "SERVIÇOS", paiChave: null }],
     itens: [
@@ -150,7 +151,7 @@ describe("medições", () => {
 
   it("medição não começa com a planilha em cadastro", async () => {
     const regimes = await listarRegimes(ex);
-    const obra = await criarObra(ex, { nome: "Obra X" }, u);
+    const obra = await criarObra(ex, { nome: "Obra X" }, u, ORG);
     const id = await criarContratoDaPlanilha(ex, { obraId: obra, numero: "M-5", objeto: "Objeto X", regimeId: regimes[0].id }, {
       arquivo: "p.xlsx", grupos: [{ chave: "g", titulo: "G", paiChave: null }],
       itens: [{ grupoChave: "g", numero: "1", codigo: null, fonte: null, descricao: "Item", unidade: "UN", quantidade: "1", precoUnitario: "1", total: null }],
@@ -163,7 +164,7 @@ describe("medições", () => {
 
   it("boletim de medição e cronograma de desembolso (realizado + previsto fechando 100%)", async () => {
     const regimes = await listarRegimes(ex);
-    const obra = await criarObra(ex, { nome: "Obra Boletim" }, u);
+    const obra = await criarObra(ex, { nome: "Obra Boletim" }, u, ORG);
     const id = await criarContratoDaPlanilha(ex, { obraId: obra, numero: "M-6", objeto: "Reforma da ponte", regimeId: regimes[0].id, dataOs: "2026-10-10", prazoExecucaoDias: 90, empresa: "Construtora X" }, {
       arquivo: "p.xlsx",
       grupos: [{ chave: "a", titulo: "PISOS", paiChave: null }, { chave: "b", titulo: "ESQUADRIAS", paiChave: null }, { chave: "b1", titulo: "Portas", paiChave: "b" }],
@@ -220,7 +221,7 @@ describe("medições", () => {
 
   it("assinaturas dos documentos: 2 a 3 fiscais e a empresa (sugerida pelo contrato)", async () => {
     const regimes = await listarRegimes(ex);
-    const obra = await criarObra(ex, { nome: "Obra Assinaturas" }, u);
+    const obra = await criarObra(ex, { nome: "Obra Assinaturas" }, u, ORG);
     const id = await criarContratoDaPlanilha(ex, { obraId: obra, numero: "M-7", objeto: "Objeto M-7", regimeId: regimes[0].id, empresa: "Construtora Y", cnpj: "19378246000120", responsavelTecnico: "Eng. Maria", artRrt: "RJ123" }, {
       arquivo: "p.xlsx", grupos: [{ chave: "g", titulo: "G", paiChave: null }],
       itens: [{ grupoChave: "g", numero: "1", codigo: null, fonte: null, descricao: "Item", unidade: "UN", quantidade: "1", precoUnitario: "1", total: null }],

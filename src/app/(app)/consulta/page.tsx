@@ -33,7 +33,7 @@ export default async function Consulta({ searchParams }: { searchParams: Promise
   // "Buscar" com o campo vazio lista todos os itens das bases selecionadas
   const buscou = typeof sp.q === "string";
   const valida = buscou && !nenhuma && (q.trim().length === 0 || q.trim().length >= 2);
-  const r = valida ? await buscarItens(ex, { texto: q, revisoes, incluirProprios, tipo, limite: LIMITE, pagina }) : { itens: [], total: 0 };
+  const r = valida ? await buscarItens(ex, { texto: q, revisoes, incluirProprios, organizacaoId: u.organizacaoId, tipo, limite: LIMITE, pagina }) : { itens: [], total: 0 };
   const ctxUrl = parametrosSelecao(sel);
   const urlPagina = (n: number) => {
     const p = new URLSearchParams(ctxUrl);

@@ -17,6 +17,7 @@ import { precificar, type ContextoPreco, type PrecoItem } from "@/lib/referencia
 import { cotacoes } from "@/lib/referencia/proprios";
 import { FormCotacao } from "./FormCotacao";
 import { normalizarAnaliticaSicro } from "@/lib/referencia/analitica-sicro";
+import { daOrganizacao } from "@/lib/organizacoes/escopo";
 
 export const dynamic = "force-dynamic";
 
@@ -36,11 +37,13 @@ export default async function DetalheItem({ params, searchParams }: { params: Pr
   const minhaBase = sel.find((s) => s.fonte !== "PROPRIA");
   const item = await cabecalhoItem(ex, id, minhaBase?.base.revisaoId);
   if (!item) notFound();
+  // item próprio de outra organização: não existe para este usuário
+  if (item.proprio && !(await daOrganizacao(ex, "item_proprio", id, u.organizacaoId))) notFound();
   const selDaFonte = sel.find((s) => s.fonte === item.fonte);
 
   const [historico, usado] = await Promise.all([
     historicoPrecos(ex, id, temPermissao(u, "IMPORTACAO")),
-    usadoEm(ex, id, selDaFonte?.base.revisaoId ?? null),
+    usadoEm(ex, id, selDaFonte?.base.revisaoId ?? null, u.organizacaoId),
   ]);
   // Item oficial publicado num único regime nesta base (ex.: EMOP "-0" / "-A"): usa o regime do próprio código.
   let avisoRegime: string | null = null;

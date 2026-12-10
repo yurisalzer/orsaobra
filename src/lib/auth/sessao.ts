@@ -87,27 +87,67 @@ export async function sair() {
   const token = jar.get(COOKIE_SESSAO)?.value;
   if (token) await (await executor()).consulta(`DELETE FROM sessao WHERE token_hash = $1`, [hashToken(token)]);
   jar.delete(COOKIE_SESSAO);
+  jar.delete(COOKIE_ORGANIZACAO);
 }
+
+/**
+ * Troca a organização ativa (seletor do topo). Só aceita uma organização que o
+ * usuário pode usar; devolve false se não puder.
+ */
+export async function trocarOrganizacao(organizacaoId: string): Promise<boolean> {
+  const u = await usuarioAtual();
+  if (!u || !u.organizacoes.some((o) => o.id === organizacaoId)) return false;
+  (await cookies()).set(COOKIE_ORGANIZACAO, organizacaoId, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 365 * 24 * 60 * 60,
+  });
+  return true;
+}
+
+export const COOKIE_ORGANIZACAO = "organizacao";
+
+export interface OrganizacaoDoUsuario { id: string; nome: string; /** é membro (o administrador geral também vê as que não é) */ membro: boolean }
 
 export interface UsuarioSessao {
   id: string;
   email: string;
   nome: string;
   permissoes: Permissao[];
+  /** Organizações que o usuário pode usar (o administrador geral, todas as ativas). */
+  organizacoes: OrganizacaoDoUsuario[];
+  /** Organização ativa: todos os dados mostrados e gravados são dela. null = nenhuma. */
+  organizacaoId: string | null;
 }
 
+/** Usuário logado com uma organização ativa (garantido por exigirUsuario/exigirPermissao). */
+export type UsuarioComOrganizacao = UsuarioSessao & { organizacaoId: string };
+
 export async function usuarioAtual(): Promise<UsuarioSessao | null> {
-  const token = (await cookies()).get(COOKIE_SESSAO)?.value;
+  const jar = await cookies();
+  const token = jar.get(COOKIE_SESSAO)?.value;
   if (!token) return null;
-  const [u] = await (await executor()).consulta<UsuarioSessao>(
+  const [u] = await (await executor()).consulta<Omit<UsuarioSessao, "organizacaoId">>(
     `SELECT u.id, u.email, u.nome,
-            ARRAY(SELECT p.permissao FROM usuario_permissao p WHERE p.usuario_id = u.id ORDER BY p.permissao) AS permissoes
+            ARRAY(SELECT p.permissao FROM usuario_permissao p WHERE p.usuario_id = u.id ORDER BY p.permissao) AS permissoes,
+            coalesce((SELECT json_agg(json_build_object('id', g.id, 'nome', g.nome, 'membro', g.membro) ORDER BY g.nome, g.id)
+                        FROM (SELECT g.id, g.nome, EXISTS (SELECT 1 FROM organizacao_membro m WHERE m.organizacao_id = g.id AND m.usuario_id = u.id) AS membro
+                                FROM organizacao g WHERE g.ativa) g
+                       WHERE g.membro OR EXISTS (SELECT 1 FROM usuario_permissao p WHERE p.usuario_id = u.id AND p.permissao = 'USUARIOS')),
+                     '[]'::json) AS organizacoes
        FROM sessao s JOIN usuario u ON u.id = s.usuario_id
       WHERE s.token_hash = $1 AND s.expira_em > now() AND u.ativo AND u.email_confirmado_em IS NOT NULL`,
     [hashToken(token)],
   );
   if (!u) return null;
-  return { ...u, permissoes: u.permissoes.filter((p): p is Permissao => CODIGOS_PERMISSAO.includes(p)) };
+  const organizacoes = typeof u.organizacoes === "string" ? (JSON.parse(u.organizacoes) as OrganizacaoDoUsuario[]) : u.organizacoes;
+  // organização escolhida no seletor (cookie), conferida contra as permitidas;
+  // sem escolha válida, a primeira de que é membro (ou a primeira disponível)
+  const escolhida = jar.get(COOKIE_ORGANIZACAO)?.value;
+  const organizacaoId = organizacoes.find((o) => o.id === escolhida)?.id ?? organizacoes.find((o) => o.membro)?.id ?? organizacoes[0]?.id ?? null;
+  return { ...u, organizacoes, organizacaoId, permissoes: u.permissoes.filter((p): p is Permissao => CODIGOS_PERMISSAO.includes(p)) };
 }
 
 export function temPermissao(u: { permissoes: readonly string[] }, p: Permissao): boolean {
@@ -125,17 +165,27 @@ export class ErroPermissao extends Error {
  * Para páginas: exige login e, se informada, a permissão (sem ela, mostra a
  * página "sem acesso"). Para ações, use exigirPermissao.
  */
-export async function exigirUsuario(permissao?: Permissao): Promise<UsuarioSessao> {
+export async function exigirUsuario(permissao?: Permissao): Promise<UsuarioComOrganizacao> {
   const u = await usuarioAtual();
   if (!u) redirect("/login");
+  if (!u.organizacaoId) redirect("/sem-organizacao");
   if (permissao && !temPermissao(u, permissao)) redirect(`/sem-acesso?p=${permissao}`);
-  return u;
+  return u as UsuarioComOrganizacao;
 }
 
 /** Para ações do servidor: exige login e a permissão; sem ela, lança ErroPermissao. */
-export async function exigirPermissao(permissao: Permissao): Promise<UsuarioSessao> {
+export async function exigirPermissao(permissao: Permissao): Promise<UsuarioComOrganizacao> {
   const u = await usuarioAtual();
   if (!u) redirect("/login");
+  if (!u.organizacaoId) redirect("/sem-organizacao");
   if (!temPermissao(u, permissao)) throw new ErroPermissao(permissao);
-  return u;
+  return u as UsuarioComOrganizacao;
+}
+
+/** Usuário logado (sem permissão específica) com organização ativa; para ações. */
+export async function exigirLogin(): Promise<UsuarioComOrganizacao> {
+  const u = await usuarioAtual();
+  if (!u) redirect("/login");
+  if (!u.organizacaoId) redirect("/sem-organizacao");
+  return u as UsuarioComOrganizacao;
 }

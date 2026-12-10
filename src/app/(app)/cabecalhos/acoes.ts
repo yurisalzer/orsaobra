@@ -8,10 +8,10 @@ import { arquivarCabecalho, ErroCabecalho, salvarCabecalho } from "@/lib/relator
 
 type Resultado<T> = { ok: true; dados: T } | { ok: false; erro: string };
 
-async function executar<T>(f: (usuarioId: string) => Promise<T>): Promise<Resultado<T>> {
+async function executar<T>(f: (usuarioId: string, org: string) => Promise<T>): Promise<Resultado<T>> {
   try {
     const u = await exigirPermissao("CABECALHOS");
-    const dados = await f(u.id);
+    const dados = await f(u.id, u.organizacaoId);
     revalidatePath("/cabecalhos");
     return { ok: true, dados };
   } catch (e) {
@@ -34,9 +34,9 @@ const dados = z.object({
 });
 
 export async function acaoSalvarCabecalho(d: z.input<typeof dados>) {
-  return executar((u) => executor().then((ex) => salvarCabecalho(ex, dados.parse(d), u)));
+  return executar((u, org) => executor().then((ex) => salvarCabecalho(ex, dados.parse(d), u, org)));
 }
 
 export async function acaoArquivarCabecalho(id: string, ativo: boolean) {
-  return executar((u) => executor().then((ex) => arquivarCabecalho(ex, z.string().uuid().parse(id), ativo, u)));
+  return executar((u, org) => executor().then((ex) => arquivarCabecalho(ex, z.string().uuid().parse(id), ativo, u, org)));
 }

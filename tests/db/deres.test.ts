@@ -10,6 +10,7 @@ import { arquivo } from "../importacao/ajuda";
 import { prisma } from "./ajuda";
 import { carregarAmostras, importarPublicar } from "./carga";
 import { listarBases } from "@/lib/importacao/consultas";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 
 const DIR = path.join(__dirname, "../fixtures/deres");
 let ex: Executor;
@@ -40,7 +41,7 @@ describe("DER-ES no banco", () => {
   });
 
   it("orçamento com o custo da tabela; CPU publicada pelo DER-ES", async () => {
-    const obra = await criarObra(ex, { nome: "Escola ES" }, u);
+    const obra = await criarObra(ex, { nome: "Escola ES" }, u, ORG);
     const o = await criarOrcamento(ex, { obraId: obra, titulo: "Grades", bases: [{ baseRevisaoId: rev, regime: "SEM_DESONERACAO" }] }, u);
     let v = (await carregarRevisao(ex, o.revisaoId)).revisao.versao;
     const et = await criarEtapa(ex, o.revisaoId, v, { titulo: "Esquadrias" }, u); v = et.versao;

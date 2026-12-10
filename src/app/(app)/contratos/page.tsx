@@ -11,7 +11,7 @@ export default async function PaginaContratos({ searchParams }: { searchParams: 
   const u = await exigirUsuario("MEDICOES_VER");
   const { busca = "" } = await searchParams;
   const ex = await executor();
-  const [contratos, liberados] = await Promise.all([listarContratos(ex, busca.slice(0, 100)), idsComAcesso(ex, "contrato", u)]);
+  const [contratos, liberados] = await Promise.all([listarContratos(ex, u.organizacaoId, busca.slice(0, 100)), idsComAcesso(ex, "contrato", u)]);
   const editor = temPermissao(u, "MEDICOES_EDITAR");
   return (
     <div className="space-y-4">

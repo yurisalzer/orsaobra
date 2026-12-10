@@ -10,10 +10,10 @@ import { ErroProprio, registrarCotacao, salvarComposicaoPropria, salvarInsumoPro
 
 export type Resultado<T> = { ok: true; dados: T } | { ok: false; erro: string };
 
-async function executar<T>(f: (usuarioId: string) => Promise<T>): Promise<Resultado<T>> {
+async function executar<T>(f: (usuarioId: string, org: string) => Promise<T>): Promise<Resultado<T>> {
   try {
     const u = await exigirPermissao("COMPOSICOES");
-    return { ok: true, dados: await f(u.id) };
+    return { ok: true, dados: await f(u.id, u.organizacaoId) };
   } catch (e) {
     if ((e as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) throw e;
     if (e instanceof ErroPermissao) return { ok: false, erro: e.message };
@@ -26,10 +26,10 @@ async function executar<T>(f: (usuarioId: string) => Promise<T>): Promise<Result
 
 /** Busca de componentes para o editor (bases publicadas mais recentes + próprios). */
 export async function acaoBuscarComponentes(texto: string) {
-  return executar(async () => {
+  return executar(async (_u, org) => {
     const ex = await executor();
     const revisoes = Object.values(basePadraoPorFonte(await basesDisponiveis(ex))).map((b) => b.revisaoId);
-    const r = await buscarItens(ex, { texto: z.string().max(120).parse(texto), revisoes, incluirProprios: true, limite: 15 });
+    const r = await buscarItens(ex, { texto: z.string().max(120).parse(texto), revisoes, incluirProprios: true, organizacaoId: org, limite: 15 });
     return r.itens.map((i) => ({ itemId: i.itemId, fonte: i.fonte, tipo: i.tipo, codigo: i.codigo, descricao: i.descricao, unidade: i.unidade }));
   });
 }
@@ -45,9 +45,9 @@ const esquemaComp = z.object({
 });
 
 export async function acaoSalvarComposicao(d: z.infer<typeof esquemaComp>) {
-  return executar(async (usuarioId) => {
+  return executar(async (usuarioId, org) => {
     const p = esquemaComp.parse(d);
-    const id = await salvarComposicaoPropria(await executor(), p, usuarioId);
+    const id = await salvarComposicaoPropria(await executor(), p, usuarioId, org);
     revalidatePath("/composicoes");
     return id;
   });
@@ -62,8 +62,8 @@ const esquemaInsumo = z.object({
 });
 
 export async function acaoSalvarInsumo(d: z.infer<typeof esquemaInsumo>) {
-  return executar(async (usuarioId) => {
-    const id = await salvarInsumoProprio(await executor(), esquemaInsumo.parse(d), usuarioId);
+  return executar(async (usuarioId, org) => {
+    const id = await salvarInsumoProprio(await executor(), esquemaInsumo.parse(d), usuarioId, org);
     revalidatePath("/composicoes");
     return id;
   });
@@ -78,9 +78,9 @@ const esquemaCotacao = z.object({
 });
 
 export async function acaoRegistrarCotacao(d: z.infer<typeof esquemaCotacao>) {
-  return executar(async (usuarioId) => {
+  return executar(async (usuarioId, org) => {
     const p = esquemaCotacao.parse(d);
-    await registrarCotacao(await executor(), p, usuarioId);
+    await registrarCotacao(await executor(), p, usuarioId, org);
     revalidatePath(`/consulta/item/${p.itemId}`);
     return true;
   });

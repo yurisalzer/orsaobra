@@ -82,9 +82,25 @@ export function formatarCnpj(c: string) {
   return d.length === 14 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}` : c;
 }
 
-async function numeroLivre(ex: Executor, numero: string, exceto: string | null = null) {
-  const [r] = await ex.consulta<{ id: string }>(`SELECT id FROM contrato WHERE lower(numero) = lower($1) AND ($2::uuid IS NULL OR id <> $2)`, [numero, exceto]);
+/** O número do contrato não se repete na organização (a da obra). */
+async function numeroLivre(ex: Executor, numero: string, organizacaoId: string, exceto: string | null = null) {
+  const [r] = await ex.consulta<{ id: string }>(
+    `SELECT c.id FROM contrato c JOIN obra o ON o.id = c.obra_id
+      WHERE o.organizacao_id = $3 AND lower(c.numero) = lower($1) AND ($2::uuid IS NULL OR c.id <> $2)`, [numero, exceto, organizacaoId],
+  );
   if (r) throw new ErroContrato(`Já existe o contrato nº ${numero}.`);
+}
+
+/** Organização da obra; a empresa escolhida (se houver) tem de ser dela. */
+async function organizacaoDaObra(ex: Executor, obraId: string, empresaId: string | null): Promise<string> {
+  const [o] = await ex.consulta<{ org: string; empresa_ok: boolean }>(
+    `SELECT o.organizacao_id AS org,
+            ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM empresa e WHERE e.id = $2::uuid AND e.organizacao_id = o.organizacao_id)) AS empresa_ok
+       FROM obra o WHERE o.id = $1`, [obraId, empresaId],
+  );
+  if (!o) throw new ErroContrato("Obra não encontrada.");
+  if (!o.empresa_ok) throw new ErroContrato("Empresa não encontrada.");
+  return o.org;
 }
 
 /** Dados complementares do contrato (empresa, datas, prazos, endereço e responsável técnico). */
@@ -109,7 +125,7 @@ export async function criarContratoDoOrcamento(ex: Executor, revisaoId: string, 
   if (e.revisao.status !== "FECHADA") throw new ErroContrato("Use uma revisão fechada do orçamento (a planilha contratual não pode mudar depois).");
   if (!e.itens.length) throw new ErroContrato("A revisão não tem itens.");
   if (e.itens.length > LIMITE_ITENS) throw new ErroContrato(`Planilha com itens demais (máximo ${LIMITE_ITENS}).`);
-  await numeroLivre(ex, dados.numero);
+  await numeroLivre(ex, dados.numero, await organizacaoDaObra(ex, e.orcamento.obraId, dados.empresaId));
   const id = crypto.randomUUID();
   // grupos = etapas (mesma árvore e ordem)
   const grupoDe = new Map(e.etapas.map((et) => [et.id, crypto.randomUUID()]));
@@ -195,9 +211,7 @@ export async function criarContratoDaPlanilha(
   const dados = limpar(d);
   if (!p.itens.length) throw new ErroContrato("A planilha não tem itens.");
   if (p.itens.length > LIMITE_ITENS) throw new ErroContrato(`Planilha com itens demais (máximo ${LIMITE_ITENS}).`);
-  const [obra] = await ex.consulta<{ id: string }>(`SELECT id FROM obra WHERE id = $1`, [d.obraId]);
-  if (!obra) throw new ErroContrato("Obra não encontrada.");
-  await numeroLivre(ex, dados.numero);
+  await numeroLivre(ex, dados.numero, await organizacaoDaObra(ex, d.obraId, dados.empresaId));
   const modo: ModoArredondamento = d.arredondamento === "TRUNCAR" ? "TRUNCAR" : "ARREDONDAR";
   const id = crypto.randomUUID();
   const ids = new Map(p.grupos.map((g) => [g.chave, crypto.randomUUID()]));
@@ -243,7 +257,7 @@ export interface ContratoResumo {
   origem: "ORCAMENTO" | "PLANILHA"; situacao: "EM_CADASTRO" | "VIGENTE"; itens: number; total: string; criadoPorId: string | null; criadoPor: string | null; atualizado: string;
 }
 
-export async function listarContratos(ex: Executor, busca = ""): Promise<ContratoResumo[]> {
+export async function listarContratos(ex: Executor, organizacaoId: string, busca = ""): Promise<ContratoResumo[]> {
   const termo = busca.trim();
   return ex.consulta<ContratoResumo>(
     `SELECT c.id, c.numero, c.objeto, c.empresa, o.id AS "obraId", o.nome AS "obraNome", o.codigo AS "obraCodigo", c.origem, c.situacao,
@@ -252,9 +266,10 @@ export async function listarContratos(ex: Executor, busca = ""): Promise<Contrat
             c.criado_por_id AS "criadoPorId", u.nome AS "criadoPor",
             to_char(c.atualizado_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI') AS atualizado
        FROM contrato c JOIN obra o ON o.id = c.obra_id LEFT JOIN usuario u ON u.id = c.criado_por_id
-      WHERE ($1 = '' OR lower(f_unaccent(concat_ws(' ', c.numero, c.objeto, c.empresa, c.processo, o.nome, o.codigo, o.processo))) LIKE '%' || lower(f_unaccent($1)) || '%')
+      WHERE o.organizacao_id = $2
+        AND ($1 = '' OR lower(f_unaccent(concat_ws(' ', c.numero, c.objeto, c.empresa, c.processo, o.nome, o.codigo, o.processo))) LIKE '%' || lower(f_unaccent($1)) || '%')
       ORDER BY c.criado_em DESC`,
-    [termo],
+    [termo, organizacaoId],
   );
 }
 
@@ -358,10 +373,10 @@ const versaoMais = (contratoId: string, versao: number): Comando => ({
 
 export async function alterarDadosContrato(ex: Executor, contratoId: string, versao: number, d: DadosContrato, usuarioId: string) {
   const dados = limpar(d);
-  const [c] = await ex.consulta<{ versao: number }>(`SELECT versao FROM contrato WHERE id = $1`, [contratoId]);
+  const [c] = await ex.consulta<{ versao: number; obra_id: string }>(`SELECT versao, obra_id FROM contrato WHERE id = $1`, [contratoId]);
   if (!c) throw new ErroContrato("Contrato não encontrado.");
   if (c.versao !== versao) throw new ErroContrato("O contrato foi alterado por outra pessoa. Recarregue a página.");
-  await numeroLivre(ex, dados.numero, contratoId);
+  await numeroLivre(ex, dados.numero, await organizacaoDaObra(ex, c.obra_id, dados.empresaId), contratoId);
   // com lançamentos de medição, o critério (quantidade × percentual) não pode mudar
   const [crit] = await ex.consulta<{ atual: string | null; novo: string | null; lancados: boolean }>(
     `SELECT (SELECT r.medicao FROM contrato c JOIN regime_execucao r ON r.id = c.regime_id WHERE c.id = $1) AS atual,
@@ -465,12 +480,13 @@ export async function excluirContrato(ex: Executor, contratoId: string, u: { id:
 }
 
 /** Revisões fechadas disponíveis para gerar contrato. */
-export async function revisoesParaContrato(ex: Executor) {
+export async function revisoesParaContrato(ex: Executor, organizacaoId: string) {
   return ex.consulta<{ revisaoId: string; orcamentoId: string; processo: string | null; rotulo: string; obraNome: string; objeto: string | null; total: string }>(
     `SELECT r.id AS "revisaoId", oc.id AS "orcamentoId", o.processo, concat_ws(' — ', oc.codigo, oc.titulo) || ' · revisão ' || r.numero AS rotulo, o.nome AS "obraNome", o.descricao AS objeto,
             coalesce(r.total_geral, 0)::text AS total
        FROM orcamento_revisao r JOIN orcamento oc ON oc.id = r.orcamento_id JOIN obra o ON o.id = oc.obra_id
-      WHERE r.status = 'FECHADA' ORDER BY r.fechada_em DESC NULLS LAST`,
+      WHERE r.status = 'FECHADA' AND o.organizacao_id = $1 ORDER BY r.fechada_em DESC NULLS LAST`,
+    [organizacaoId],
   );
 }
 
