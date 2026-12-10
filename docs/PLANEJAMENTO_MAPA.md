@@ -1,11 +1,10 @@
 # Planejamento — Multiorganização e Mapa de Obras
 
-Versão 3 — 10/12/2026 (respostas aos pontos em aberto da versão 2)
+Versão 4 — 10/12/2026 (confirmações dos pontos da versão 3)
 
 Este documento registra as decisões tomadas para dois módulos novos: o
-sistema multiorganização e o mapa de obras. **Ainda não há código.** Os itens
-marcados como *a confirmar* são interpretações das respostas e precisam de
-confirmação antes da programação.
+sistema multiorganização e o mapa de obras. **Ainda não há código.** Nesta versão
+não há pontos em aberto.
 
 ---
 
@@ -61,7 +60,7 @@ Hoje o sistema atende uma organização só. Para separar os espaços:
 | `Usuario` tem permissões únicas no sistema (`usuario_permissao`) | Passa a ter vínculo, papel de gestor e permissões **por organização**, porque um usuário pode estar em várias |
 | O cadastro do usuário não tem CNPJ | Ganha o CNPJ, que decide entre organização nova, pedido de acesso ou usuário individual |
 | `Empresa.cnpj` (empresas contratadas) é único no sistema todo | Passa a ser único **por organização** (a mesma empreiteira pode estar cadastrada em várias prefeituras) |
-| `Obra` agrupa orçamentos e contratos; `Contrato` pertence a uma `Obra` | Ver seção 2.2 |
+| `Obra` agrupa orçamentos e contratos; `Orcamento` e `Contrato` pertencem obrigatoriamente a uma `Obra` | Orçamento e contrato passam a se ligar aos **locais**; a `Obra` vira agrupador administrativo criado no início da execução (seção 2.2) |
 | `Fonte`, `BaseMensal`, `BaseRevisao`, `Preco`, `BaseComposicao` | Continuam globais (compartilhados) |
 
 O isolamento precisa ser aplicado **no servidor, em toda consulta**, e não
@@ -92,20 +91,34 @@ organização e falhem.
   manutenção de várias escolas.
 - **O contrato se liga direto aos locais.** A `Obra` deixa de ser o
   intermediário entre local e contrato.
+- **O orçamento também se liga ao local.** É assim que ele aparece no mapa
+  "em orçamento", antes de existir contrato ou obra.
+- **A obra só existe depois de iniciada.** Ela continua no sistema como
+  **agrupador administrativo** (processo, órgão solicitante, cabeçalho dos
+  relatórios), fora do mapa, e é criada no **início da execução**.
+
+Ciclo de vida:
+
+```
+Local ── orçamento (em elaboração → fechado)
+      └─ contrato (não iniciado) ── início da execução ──► cria a Obra
+                                                          e publica no mapa
+```
 
 No modelo de dados isso exige:
 
 - uma entidade **Local**, com nome, endereço, coordenadas (latitude e
   longitude) e organização;
-- uma ligação **N:N entre contrato e local**.
+- uma ligação **N:N entre contrato e local**;
+- uma ligação **entre orçamento e local** (ou locais);
+- a `Obra` deixa de ser obrigatória para orçamento e contrato.
 
-*A confirmar:*
-
-- Hoje o orçamento também pertence a uma `Obra`. Para aparecer no mapa "em
-  orçamento", o orçamento passa a se ligar ao local (ou aos locais)?
-- O que acontece com a `Obra` atual: deixa de existir, com seus dados
-  migrados para locais, ou continua só como agrupador administrativo
-  (processo, órgão solicitante, cabeçalho dos relatórios), fora do mapa?
+**Migração dos dados atuais (Prefeitura Municipal de Macaé):** hoje todo
+orçamento e todo contrato pertence a uma `Obra`. Na migração, cada obra
+existente gera um local com o mesmo endereço, ainda sem coordenadas, e os
+orçamentos e contratos passam a apontar para ele. As obras que já têm
+contrato iniciado permanecem como agrupador. As coordenadas serão informadas
+depois, pelo cadastro do local.
 
 ### 2.3 Situação e cores
 
@@ -123,8 +136,8 @@ anterior.
 | Paralisada ou suspensa | Vermelho | Sim | Sim |
 | Concluída | Azul | Sim | Sim |
 
-*A confirmar:* "orçamento finalizado" corresponde à revisão de orçamento com
-situação **fechada**, que já existe no sistema.
+"Orçamento finalizado" é o orçamento cuja revisão está com situação
+**fechada**, que já existe no sistema.
 
 ### 2.4 Vários contratos no mesmo local
 
@@ -179,8 +192,8 @@ Hoje o contrato tem a data da ordem de serviço e os prazos em dias. O
 término previsto da execução passa a ser calculado assim: início, mais o
 prazo, mais os dias paralisados.
 
-*A confirmar:* aditivos de prazo também alteram esses términos. Eles ainda
-não existem no sistema (ver seção 2.8).
+Os **aditivos de prazo** também empurram os términos de execução e de
+vigência. Eles serão criados no módulo de aditivos (seção 2.8).
 
 ### 2.7 O que é público e o que nunca é
 
@@ -223,22 +236,23 @@ esconder campos. Assim, um campo novo no cadastro nunca vaza por descuido.
   repartidos entre os locais. Quando o contrato atende vários locais, cada um
   mostra os dados do contrato inteiro.
 
-O sistema ainda **não cadastra** aditivos nem reequilíbrios: hoje o contrato
-tem só o valor original da planilha contratual. Esse cadastro precisa existir
-antes de o valor atualizado e o percentual ficarem completos.
+**Aditivos e reequilíbrios econômico-financeiros serão criados no sistema**
+como módulo próprio. Hoje o contrato tem só o valor original da planilha
+contratual. Até esse módulo existir, o valor atualizado é igual ao original,
+e o percentual é calculado sobre ele.
 
 ### 2.9 Publicação
 
-- A publicação vem **desligada por padrão**.
-- É liberada **contrato a contrato** por um **usuário autorizado**, por meio
-  de uma nova permissão no cadastro de usuários.
-- Ligar e desligar a publicação fica registrado na auditoria.
+- Nada é publicado antes do início da execução: orçamentos e contratos não
+  iniciados nunca aparecem no mapa público.
+- **A publicação fica vinculada ao início da execução.** Quando um **usuário
+  autorizado** lança o início da execução de um contrato, ele passa a
+  aparecer no mapa público. O lançamento do início exige uma nova permissão
+  no cadastro de usuários.
+- Depois disso, o contrato continua público ao ser paralisado ou concluído.
+- O lançamento do início fica registrado na auditoria.
 - Um local só aparece no mapa público se tiver pelo menos um contrato
-  liberado numa situação pública.
-
-*A confirmar:* a decisão original fala em liberar "obra a obra". Como a
-`Obra` deixa de ligar local e contrato, a liberação passa a ser por
-contrato.
+  iniciado.
 
 ### 2.10 Mapa e localização do local
 
