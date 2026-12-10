@@ -1,10 +1,10 @@
 # Planejamento — Multiorganização e Mapa de Obras
 
-Versão 6 — 10/12/2026 (regras da opção de exibir no mapa)
+Versão 7 — 10/12/2026 (contrato herda a opção do orçamento)
 
 Este documento registra as decisões tomadas para dois módulos novos: o
-sistema multiorganização e o mapa de obras. **Ainda não há código.** Os itens
-marcados como *a confirmar* precisam de resposta antes da programação.
+sistema multiorganização e o mapa de obras. **Ainda não há código.** Nesta versão
+não há pontos em aberto.
 
 ---
 
@@ -272,9 +272,10 @@ As duas condições precisam valer ao mesmo tempo:
 - Um local só aparece no mapa público se tiver pelo menos um contrato que
   atenda às duas condições.
 
-*A confirmar:* como orçamentos nunca aparecem no mapa público, a opção no
-orçamento não tem efeito enquanto ele for só orçamento. A proposta é que o
-**contrato gerado a partir do orçamento herde a opção** escolhida nele.
+- Como orçamentos nunca aparecem no mapa público, a opção no orçamento não
+  tem efeito enquanto ele for só orçamento. O **contrato gerado a partir do
+  orçamento herda a opção** escolhida nele, e depois ela pode ser alterada
+  no próprio contrato.
 
 ### 2.10 Mapa e localização do local
 
