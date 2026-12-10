@@ -1,6 +1,6 @@
 # Planejamento — Multiorganização e Mapa de Obras
 
-Versão 5 — 10/12/2026 (opção de exibir no mapa em cada orçamento e contrato)
+Versão 6 — 10/12/2026 (regras da opção de exibir no mapa)
 
 Este documento registra as decisões tomadas para dois módulos novos: o
 sistema multiorganização e o mapa de obras. **Ainda não há código.** Os itens
@@ -241,44 +241,40 @@ como módulo próprio. Hoje o contrato tem só o valor original da planilha
 contratual. Até esse módulo existir, o valor atualizado é igual ao original,
 e o percentual é calculado sobre ele.
 
-### 2.9 Publicação e opção "Exibir no mapa"
+### 2.9 Publicação e opção "Exibir no mapa público"
 
-**Opção "Exibir no mapa"**
+**Opção "Exibir no mapa público"**
 
 - **Todo orçamento e todo contrato** tem uma opção para **habilitar ou
   desabilitar** suas informações no mapa.
-- Com a opção **desabilitada**, o item não aparece em **nenhum** mapa: nem na
-  versão logada, nem na pública.
-- Com a opção **habilitada**, o item aparece conforme a sua situação:
-  - orçamento: só na versão logada (amarelo ou roxo);
-  - contrato não iniciado: só na versão logada (roxo);
-  - contrato iniciado, paralisado ou concluído: nas versões logada e
-    pública.
+- A opção vale **somente para o mapa público**. O mapa logado mostra sempre
+  todos os orçamentos e contratos da organização, com a opção ligada ou
+  desligada.
+- A opção vem **habilitada** em orçamentos e contratos novos.
+- Na migração dos dados atuais de **Macaé**, a opção começa **habilitada**.
 - A opção pode ser ligada e desligada a qualquer momento por um **usuário
   autorizado**, com uma nova permissão no cadastro de usuários. Cada mudança
   fica registrada na auditoria.
 
-**Início da execução**
+**Quando um contrato aparece no mapa público**
 
-- Nada é publicado antes do início da execução: orçamentos e contratos não
-  iniciados nunca aparecem no mapa público, mesmo com a opção habilitada.
+As duas condições precisam valer ao mesmo tempo:
+
+1. a opção está **habilitada**;
+2. a execução **foi iniciada** (situação em andamento, paralisada ou
+   concluída).
+
 - Quando um **usuário autorizado** lança o início da execução de um contrato
   com a opção habilitada, ele passa a aparecer no mapa público. O lançamento
   do início também fica registrado na auditoria.
-- Depois disso, o contrato continua público ao ser paralisado ou concluído,
-  enquanto a opção estiver habilitada.
-- Um local só aparece num mapa se tiver pelo menos um orçamento ou contrato
-  visível nele.
+- Orçamentos e contratos não iniciados **nunca** aparecem no mapa público,
+  mesmo com a opção habilitada.
+- Um local só aparece no mapa público se tiver pelo menos um contrato que
+  atenda às duas condições.
 
-*A confirmar:*
-
-- **Estado inicial da opção** em orçamentos e contratos novos: habilitada ou
-  desabilitada. A proposta é **habilitada**, para manter a regra de
-  publicação automática no início da execução.
-- Se a opção do contrato **também esconde da versão logada**, como descrito
-  acima, ou se deve esconder só do mapa público.
-- Para os dados atuais de Macaé migrados, a opção começa habilitada ou
-  desabilitada.
+*A confirmar:* como orçamentos nunca aparecem no mapa público, a opção no
+orçamento não tem efeito enquanto ele for só orçamento. A proposta é que o
+**contrato gerado a partir do orçamento herde a opção** escolhida nele.
 
 ### 2.10 Mapa e localização do local
 
