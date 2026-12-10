@@ -49,6 +49,11 @@ Não entram: senhas (`.env`, segredos do Cloudflare e do Neon) e o schema
    conferirem com a produção. Ele nunca escreve na produção.
 4. Código: `git bundle create orsaobra-<commit>.bundle --all` e
    `git archive --format=zip -o orsaobra-codigo-<commit>.zip HEAD`.
+   **Antes do bundle**, garantir o histórico completo: se
+   `git rev-parse --is-shallow-repository` responder `true` (cópia rasa,
+   comum nos ambientes de nuvem), rodar `git fetch --unshallow origin`.
+   **Depois**, conferir: `git clone <bundle> /tmp/conferir` deve funcionar e
+   `git -C /tmp/conferir rev-list --count HEAD` deve mostrar todo o histórico.
 5. Enviar tudo para uma **pasta nova** no Google Drive (o conector aceita
    até ~7 MB por arquivo; por isso o banco vai em partes).
 
@@ -77,3 +82,12 @@ Depois do backup, aplicar com `scripts/migrar-neon-http.ts`, que registra em
 | 2026-12-10 10:27 | 98d54ef | Backup inicial, antes de qualquer alteração (35 migrações) | Backup Orçamento de Obras — 2026-12-10 (98d54ef) |
 | 2026-12-10 11:12 | 2815557 | Antes da multiorganização — etapa 1 (migração 20261210020000_organizacoes; 42 migrações) | Backup Orçamento de Obras — 2026-12-10 1112 UTC (2815557) — antes de multiorganização etapa 1 |
 | 2026-12-10 12:34 | 8c2e7cf | Antes da multiorganização — etapa 2 (migração 20261210030000_organizacao_isolamento; 43 migrações) | Backup Orçamento de Obras — 2026-12-10 1234 UTC (8c2e7cf) — antes de multiorganização etapa 2 |
+| 2026-12-10 15:28 | a5a5dba | Antes da multiorganização — etapa 3 (migração 20261210040000_cadastro_cnpj; 44 migrações) | Backup Orçamento de Obras — 2026-12-10 1528 UTC (a5a5dba) — antes de multiorganização etapa 3 |
+
+**Atenção — bundles dos três primeiros backups (98d54ef, 2815557, 8c2e7cf):**
+foram gerados a partir de uma cópia rasa do repositório e **não podem ser
+clonados sozinhos**. O código dessas versões continua recuperável pelo
+`.zip` de cada backup, pelo GitHub e pelo bundle do backup de 15:28
+(a5a5dba), que tem o histórico completo (111 commits) e foi conferido com
+`git clone`. Os dumps do banco desses backups não são afetados. Os backups
+antigos foram mantidos como estão.
