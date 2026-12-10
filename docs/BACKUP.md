@@ -75,3 +75,4 @@ Depois do backup, aplicar com `scripts/migrar-neon-http.ts`, que registra em
 | Data (UTC) | Commit | Motivo | Pasta no Drive |
 |---|---|---|---|
 | 2026-12-10 10:27 | 98d54ef | Backup inicial, antes de qualquer alteração (35 migrações) | Backup Orçamento de Obras — 2026-12-10 (98d54ef) |
+| 2026-12-10 11:12 | 2815557 | Antes da multiorganização — etapa 1 (migração 20261210020000_organizacoes; 42 migrações) | Backup Orçamento de Obras — 2026-12-10 1112 UTC (2815557) — antes de multiorganização etapa 1 |
