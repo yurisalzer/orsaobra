@@ -1,10 +1,11 @@
 # Planejamento — Multiorganização e Mapa de Obras
 
-Versão 2 — 10/12/2026 (respostas aos pontos em aberto da versão 1)
+Versão 3 — 10/12/2026 (respostas aos pontos em aberto da versão 2)
 
 Este documento registra as decisões tomadas para dois módulos novos: o
 sistema multiorganização e o mapa de obras. **Ainda não há código.** Os itens
-marcados como *a decidir* ainda precisam de resposta antes da programação.
+marcados como *a confirmar* são interpretações das respostas e precisam de
+confirmação antes da programação.
 
 ---
 
@@ -13,7 +14,7 @@ marcados como *a decidir* ainda precisam de resposta antes da programação.
 ### 1.1 Decisões
 
 - Cada **organização** (prefeitura, órgão ou empresa) tem seu **espaço
-  isolado**. Usuários, obras, orçamentos, contratos, medições, empresas
+  isolado**. Usuários, locais, orçamentos, contratos, medições, empresas
   contratadas, composições e insumos próprios, BDIs e cabeçalhos de uma
   organização não aparecem para as outras.
 - As **bases oficiais** são **compartilhadas** entre todas as organizações:
@@ -27,28 +28,28 @@ marcados como *a decidir* ainda precisam de resposta antes da programação.
 
 | Perfil | Alcance |
 |---|---|
-| **Administrador geral** do sistema (o administrador e os usuários com perfil de administrador) | Cria organizações, libera usuários novos, importa as bases oficiais e tem acesso às obras de todas as organizações |
-| **Gestor** da organização | Gerencia as permissões dos usuários da sua organização. Toda organização precisa ter **pelo menos um gestor** |
+| **Administrador geral** do sistema (o administrador e os usuários com perfil de administrador) | Cria organizações, libera usuários novos, importa as bases oficiais, tem acesso às obras de todas as organizações e pode trocar o gestor de qualquer organização |
+| **Gestor** da organização | Gerencia as permissões dos usuários da sua organização e aprova os pedidos de acesso a ela |
 | Usuário da organização | Acessa o que o gestor liberar dentro da organização |
 | **Usuário individual** (sem CNPJ) | Usa o sistema sozinho, sem acesso a obras de nenhuma organização |
 
-### 1.3 Criação de organizações
+### 1.3 Cadastro, organizações e gestores
 
 - Só o administrador geral cria organizações e importa bases oficiais.
-- Quando um usuário novo se cadastra informando um **CNPJ que ainda não
-  existe**, o cadastro gera o **pedido** de uma organização nova. A
-  organização só passa a existir **depois que o administrador liberar** o
-  usuário.
-- O usuário que fez o cadastro com o CNPJ novo é, a princípio, o primeiro
-  gestor da organização. *A decidir:* confirmar isso.
-- Usuário cadastrado **sem CNPJ** fica como usuário individual.
-
-*A decidir:*
-
-- Se um usuário novo informar o CNPJ de uma organização que **já existe**,
-  ele entra como pedido de acesso a essa organização, a ser aprovado pelo
-  gestor dela?
-- O sistema impede tirar o último gestor de uma organização?
+- Usuário cadastrado **com um CNPJ novo**: o cadastro gera o **pedido** de uma
+  organização nova. A organização só passa a existir **depois que o
+  administrador liberar** o usuário. Esse usuário se torna o **primeiro
+  gestor** da organização.
+- Usuário cadastrado **com o CNPJ de uma organização que já existe**: o
+  cadastro vira um **pedido de acesso** a essa organização, aprovado pelo
+  gestor dela.
+- Usuário cadastrado **sem CNPJ**: fica como usuário individual.
+- **Troca de gestor:**
+  - o administrador geral pode trocar o gestor de qualquer organização;
+  - o próprio gestor pode passar a função a outro usuário da organização e
+    depois retirá-la de si mesmo.
+- Toda organização precisa ter **pelo menos um gestor**. O sistema **impede
+  retirar o último gestor**. Só o administrador geral pode fazer isso.
 
 ### 1.4 Impacto no sistema atual (levantamento, sem alteração)
 
@@ -56,11 +57,11 @@ Hoje o sistema atende uma organização só. Para separar os espaços:
 
 | Hoje | Mudança necessária |
 |---|---|
-| `Usuario`, `Obra`, `Empresa`, `ItemProprio`, `ComposicaoVersao` (próprias), `BdiPerfil`, `CabecalhoRelatorio` não têm dono | Ganham o vínculo com a organização |
-| `Usuario` tem permissões únicas no sistema (`usuario_permissao`) | Passa a ter vínculo e permissões **por organização**, porque um usuário pode estar em várias |
-| O cadastro do usuário não tem CNPJ | Ganha o CNPJ, que decide entre organização e usuário individual |
+| `Usuario`, `Empresa`, `ItemProprio`, `ComposicaoVersao` (próprias), `BdiPerfil`, `CabecalhoRelatorio` não têm dono | Ganham o vínculo com a organização |
+| `Usuario` tem permissões únicas no sistema (`usuario_permissao`) | Passa a ter vínculo, papel de gestor e permissões **por organização**, porque um usuário pode estar em várias |
+| O cadastro do usuário não tem CNPJ | Ganha o CNPJ, que decide entre organização nova, pedido de acesso ou usuário individual |
 | `Empresa.cnpj` (empresas contratadas) é único no sistema todo | Passa a ser único **por organização** (a mesma empreiteira pode estar cadastrada em várias prefeituras) |
-| Orçamentos, contratos e medições herdam o espaço da obra | Continuam herdando, pela obra |
+| `Obra` agrupa orçamentos e contratos; `Contrato` pertence a uma `Obra` | Ver seção 2.2 |
 | `Fonte`, `BaseMensal`, `BaseRevisao`, `Preco`, `BaseComposicao` | Continuam globais (compartilhados) |
 
 O isolamento precisa ser aplicado **no servidor, em toda consulta**, e não
@@ -79,101 +80,123 @@ organização e falhem.
   orçamento.
 - **Versão pública:** uma página aberta **por organização**, sem login.
   Mostra só o que foi liberado para publicação e só nas situações permitidas
-  (seção 2.6).
+  (seção 2.7).
 
-### 2.2 O marcador é o LOCAL
+### 2.2 O marcador é o LOCAL; o contrato se liga direto aos locais
 
 - O ponto no mapa representa um **local**: escola, praça, posto de saúde,
-  trecho de via etc. Ele não representa uma obra nem um contrato.
-- Um local tem **várias obras e contratos** ao longo do tempo: construção,
-  reforma e manutenção.
+  trecho de via etc.
+- Um local tem **vários contratos** ao longo do tempo: construção, reforma e
+  manutenção.
 - Um contrato pode **atender vários locais**. Exemplo: um contrato de
   manutenção de várias escolas.
+- **O contrato se liga direto aos locais.** A `Obra` deixa de ser o
+  intermediário entre local e contrato.
 
 No modelo de dados isso exige:
 
 - uma entidade **Local**, com nome, endereço, coordenadas (latitude e
   longitude) e organização;
-- uma ligação **N:N entre contrato e local**. Hoje `Contrato` pertence a uma
-  única `Obra`, e a `Obra` tem só endereço em texto.
+- uma ligação **N:N entre contrato e local**.
 
-*A decidir:* se a `Obra` continua existindo como agrupador entre o local e o
-contrato, ou se o contrato se liga direto aos locais. (Ponto 4 da versão 1,
-ainda sem resposta.)
+*A confirmar:*
 
-### 2.3 Situação por contrato e local
+- Hoje o orçamento também pertence a uma `Obra`. Para aparecer no mapa "em
+  orçamento", o orçamento passa a se ligar ao local (ou aos locais)?
+- O que acontece com a `Obra` atual: deixa de existir, com seus dados
+  migrados para locais, ou continua só como agrupador administrativo
+  (processo, órgão solicitante, cabeçalho dos relatórios), fora do mapa?
 
-A situação é registrada **por contrato em cada local**. O mesmo contrato pode
-estar em andamento numa escola e concluído em outra. Toda mudança de situação
-fica no **histórico**, com data, usuário e situação anterior.
+### 2.3 Situação e cores
+
+A situação de cada contrato é registrada **em cada local** que ele atende. O
+mesmo contrato pode estar em andamento numa escola e concluído em outra.
+Toda mudança de situação fica no **histórico**, com data, usuário e situação
+anterior.
 
 | Situação | Cor do marcador | Versão logada | Versão pública |
 |---|---|---|---|
-| Em orçamento (obra sem contrato) | Amarelo | Sim | **Não** |
-| Não iniciada | *a decidir* | Sim | **Não** |
+| Em orçamento (orçamento em elaboração, sem contrato) | Amarelo | Sim | **Não** |
+| Orçamento finalizado, ainda sem contrato | **Roxo** | Sim | **Não** |
+| Contrato não iniciado | **Roxo** | Sim | **Não** |
 | Em andamento (em execução) | Verde | Sim | Sim |
-| Paralisada | Vermelho | Sim | Sim |
-| Suspensa | Vermelho | Sim | Sim |
+| Paralisada ou suspensa | Vermelho | Sim | Sim |
 | Concluída | Azul | Sim | Sim |
 
-*A decidir:*
+*A confirmar:* "orçamento finalizado" corresponde à revisão de orçamento com
+situação **fechada**, que já existe no sistema.
 
-- a cor da situação **"não iniciada"** na versão logada;
-- se **"suspensa"** exige os mesmos dados obrigatórios da paralisada
-  (seção 2.4). "Suspensa" entrou nesta versão a partir das respostas.
+### 2.4 Vários contratos no mesmo local
 
-### 2.4 Mais de um contrato no mesmo local
+- Quando o local tem obra **concluída** e um **novo contrato**, o mapa
+  mostra **dois marcadores**: um azul para o que foi concluído e outro com a
+  cor da situação do contrato vigente.
+- Se o local tiver **várias obras concluídas**, aparece **um único marcador
+  azul** para todas.
+- Como os marcadores ficam na mesma coordenada, o mapa precisa afastá-los um
+  pouco ou agrupá-los, para que os dois possam ser clicados.
 
-- Quando o local tem uma obra **concluída** e um **novo contrato**, o mapa
-  mostra **dois marcadores**: um azul para a obra concluída e outro com a cor
-  da situação do contrato vigente.
-- Como os dois ficam na mesma coordenada, o mapa precisa afastá-los um pouco
-  ou agrupá-los, para que os dois possam ser clicados.
+### 2.5 Paralisação e suspensão
 
-*A decidir:* se o local tiver mais de uma obra concluída, aparece um
-marcador azul por obra ou um só para todas.
+- **Paralisada** e **suspensa** são tratadas pelo sistema como
+  **sinônimos**: mesma situação, mesma cor e mesmas regras.
+- Ao lançar a paralisação, são obrigatórios:
+  - data da paralisação;
+  - motivo;
+  - responsável pela paralisação.
+- A **previsão de reinício não é pedida** no lançamento.
+- O **reinício** é uma **ação separada**. Só depois de lançado ele aparece no
+  mapa e o contrato volta para "em andamento".
 
-### 2.5 Paralisação
+**Alerta na versão logada:**
 
-Ao marcar um contrato como **paralisado** num local, são obrigatórios:
+- O alerta aparece **somente quando o usuário lança uma paralisação**. Não há
+  alerta antecipado para obras em andamento.
+- O alerta mostra a data em que a paralisação completa **um mês**. A Lei
+  14.133/2021, art. 115, § 6º, determina que obra paralisada ou suspensa por
+  mais de 1 mês tenha **aviso público**, em sítio eletrônico oficial e em
+  placa no local da obra, com o motivo, o responsável e a **data prevista
+  para o reinício**.
+- Como não há previsão de reinício, deixa de existir o alerta de "previsão
+  vencida" da versão 2.
 
-- data da paralisação;
-- motivo;
-- responsável pela paralisação;
-- previsão de reinício.
+**Atenção:** o § 6º exige que o aviso público traga a data prevista de
+reinício. O sistema não guardará essa data, e o mapa público mostra só a
+situação. A organização continua responsável por publicar essa data na placa
+e no sítio oficial.
 
-**Alertas na versão logada:**
+### 2.6 Prazos
 
-- O alerta aparece **somente quando o usuário registra uma paralisação**. Não
-  há alerta antecipado para obras em andamento.
-- A partir do registro, o alerta mostra a data em que a paralisação completa
-  **um mês**. A Lei 14.133/2021, art. 115, § 6º, determina que obra
-  paralisada ou suspensa por mais de 1 mês tenha **aviso público**, em sítio
-  eletrônico oficial e em placa no local da obra, com o motivo, o responsável
-  e a data prevista de reinício.
-- Um segundo alerta aparece **quando a previsão de reinício vencer** sem que
-  o contrato tenha voltado para "em andamento".
+Os dois prazos são publicados, e se comportam de forma diferente durante a
+paralisação:
 
-O mapa público mostra apenas a situação "paralisada" e **não cumpre sozinho**
-o § 6º: a placa no local e a publicação no sítio oficial, com motivo,
-responsável e data de reinício, continuam sendo obrigação da organização.
+| Prazo | Durante a paralisação |
+|---|---|
+| **Execução** | **Para de correr.** O término previsto é empurrado pelos dias paralisados |
+| **Vigência** (contratual) | **Continua correndo** normalmente |
 
-### 2.6 O que é público e o que nunca é
+Hoje o contrato tem a data da ordem de serviço e os prazos em dias. O
+término previsto da execução passa a ser calculado assim: início, mais o
+prazo, mais os dias paralisados.
 
-**Situações que aparecem na versão pública:** em andamento, paralisada,
-suspensa e concluída. Obras em orçamento e contratos não iniciados **não
-aparecem**.
+*A confirmar:* aditivos de prazo também alteram esses términos. Eles ainda
+não existem no sistema (ver seção 2.8).
 
-**Campos mostrados** (só para obras liberadas):
+### 2.7 O que é público e o que nunca é
+
+**Situações que aparecem na versão pública:** em andamento, paralisada ou
+suspensa, e concluída. Obras em orçamento, orçamentos finalizados e contratos
+não iniciados **não aparecem**.
+
+**Campos mostrados** (só para contratos liberados):
 
 - local (nome e posição no mapa);
 - objeto do contrato;
-- situação (**apenas a situação**, sem motivo, responsável ou previsão de
-  reinício da paralisação);
+- situação (**apenas a situação**);
 - número do contrato;
 - empresa contratada e CNPJ;
-- valor do contrato (seção 2.7);
-- prazos;
+- valor atualizado do contrato (seção 2.8);
+- prazos de execução e de vigência (seção 2.6);
 - percentual de medições fechadas.
 
 **Nunca mostrado na versão pública:**
@@ -183,41 +206,41 @@ aparecem**.
 - contatos (e-mail, telefone, responsáveis da empresa);
 - CPF de qualquer pessoa;
 - observações internas;
-- motivo, responsável e previsão de reinício da paralisação.
+- data, motivo e responsável da paralisação.
 
 A página pública deve ser montada a partir de uma **lista fechada de campos
 permitidos**. Ela não deve reaproveitar consultas das telas logadas e depois
 esconder campos. Assim, um campo novo no cadastro nunca vaza por descuido.
 
-*A decidir:* quais **prazos** são publicados: de execução, de vigência ou os
-dois.
+### 2.8 Valor e medições do contrato
 
-### 2.7 Valor e medições do contrato
-
-- **Valor publicado** = valor contratual original + aditivos + reequilíbrios
-  econômico-financeiros (reajustes, repactuações e revisões).
-- **Cada contrato tem suas informações individualizadas.** O percentual de
-  medições fechadas é calculado por contrato e não é repartido entre os
-  locais. Quando o contrato atende vários locais, cada um mostra os dados do
-  contrato inteiro.
+- **Valor atualizado** = valor contratual original + aditivos + reequilíbrios
+  econômico-financeiros (reajustes, repactuações e revisões). É esse valor
+  que é publicado.
+- **Percentual de medições fechadas** = valor acumulado das medições fechadas
+  ÷ **valor atualizado**.
+- **Cada contrato tem suas informações individualizadas.** Os valores não são
+  repartidos entre os locais. Quando o contrato atende vários locais, cada um
+  mostra os dados do contrato inteiro.
 
 O sistema ainda **não cadastra** aditivos nem reequilíbrios: hoje o contrato
 tem só o valor original da planilha contratual. Esse cadastro precisa existir
-antes de o valor publicado ficar completo.
+antes de o valor atualizado e o percentual ficarem completos.
 
-*A decidir:* o percentual de medições fechadas é calculado sobre o valor
-atualizado (com aditivos e reequilíbrios) ou sobre o valor original.
-
-### 2.8 Publicação
+### 2.9 Publicação
 
 - A publicação vem **desligada por padrão**.
-- É liberada **obra a obra** por um **usuário autorizado**, por meio de uma
-  nova permissão no cadastro de usuários.
+- É liberada **contrato a contrato** por um **usuário autorizado**, por meio
+  de uma nova permissão no cadastro de usuários.
 - Ligar e desligar a publicação fica registrado na auditoria.
-- Um local só aparece no mapa público se tiver pelo menos uma obra liberada
-  numa situação pública.
+- Um local só aparece no mapa público se tiver pelo menos um contrato
+  liberado numa situação pública.
 
-### 2.9 Mapa e localização do local
+*A confirmar:* a decisão original fala em liberar "obra a obra". Como a
+`Obra` deixa de ligar local e contrato, a liberação passa a ser por
+contrato.
+
+### 2.10 Mapa e localização do local
 
 - Biblioteca **Leaflet** com mapas do **OpenStreetMap**.
 - O provedor de mapas deve ser **fácil de trocar**: o endereço das camadas e
