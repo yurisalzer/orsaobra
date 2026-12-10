@@ -10,10 +10,10 @@ import { urlBase } from "@/lib/auth/requisicao";
 
 type Resultado<T> = { ok: true; dados: T } | { ok: false; erro: string };
 
-async function executar<T>(f: (autorId: string) => Promise<T>): Promise<Resultado<T>> {
+async function executar<T>(f: (autorId: string, organizacaoId: string) => Promise<T>): Promise<Resultado<T>> {
   try {
     const u = await exigirPermissao("USUARIOS");
-    const dados = await f(u.id);
+    const dados = await f(u.id, u.organizacaoId);
     revalidatePath("/usuarios");
     return { ok: true, dados };
   } catch (e) {
@@ -40,10 +40,10 @@ export async function acaoDefinirAtivo(usuarioId: string, ativo: boolean) {
   return executar((autor) => executor().then(async (ex) => definirAtivo(ex, uuid.parse(usuarioId), ativo, autor, await urlBase())));
 }
 export async function acaoCriarUsuario(d: { nome: string; email: string; senha: string; permissoes: string[] }) {
-  return executar((autor) => executor().then((ex) => criarUsuario(ex, {
+  return executar((autor, org) => executor().then((ex) => criarUsuario(ex, {
     nome: z.string().max(120).parse(d.nome), email: z.string().max(200).parse(d.email), senha: z.string().max(200).parse(d.senha),
     permissoes: z.array(permissao).parse(d.permissoes),
-  }, autor)));
+  }, autor, org)));
 }
 export async function acaoRedefinirSenha(usuarioId: string) {
   return executar((autor) => executor().then((ex) => redefinirSenha(ex, uuid.parse(usuarioId), autor)));

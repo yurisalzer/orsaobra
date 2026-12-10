@@ -31,7 +31,7 @@ async function main() {
   const lista = process.env.PERMISSOES ? process.env.PERMISSOES.split(",").filter((p) => (CODIGOS_PERMISSAO as string[]).includes(p)) : CODIGOS_PERMISSAO;
   if (process.env.PERMISSOES) await ex.consulta(`DELETE FROM usuario_permissao WHERE usuario_id = $1`, [u.id]);
   await ex.consulta(`INSERT INTO usuario_permissao (usuario_id, permissao) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`, [u.id, lista]);
-  // etapa 1 do multiorganização (transitório): membro da organização padrão; administrador = gestor
+  // membro da organização padrão (Macaé); quem tem "Usuários e permissões" é gestor
   await ex.consulta(
     `INSERT INTO organizacao_membro (organizacao_id, usuario_id, gestor) VALUES ($1, $2, $3)
      ON CONFLICT (organizacao_id, usuario_id) DO UPDATE SET gestor = EXCLUDED.gestor`,

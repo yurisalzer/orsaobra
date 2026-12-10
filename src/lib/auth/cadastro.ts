@@ -12,6 +12,8 @@ import type { Executor } from "../banco/executor";
 import { comandoAuditoria } from "../auditoria";
 import { enviarEmail } from "../email/enviar";
 import { gerarHashSenha, validarForcaSenha } from "./senha";
+import { formatarCnpj } from "../empresas/servico";
+import { comandoSolicitacao, destinatariosDoPedido, ErroSolicitacao, validarPedidoOrganizacao } from "../organizacoes/solicitacoes";
 
 export class ErroCadastro extends Error {}
 
@@ -50,6 +52,10 @@ export interface DadosCadastro {
   confirmacaoSenha: string;
   cpf: string;
   telefone?: string;
+  /** CNPJ da organização (opcional; em branco = usuário individual). */
+  cnpjOrganizacao?: string;
+  /** Nome da organização (obrigatório com o CNPJ). */
+  nomeOrganizacao?: string;
 }
 
 interface Contexto {
@@ -75,7 +81,7 @@ async function enviarConfirmacao(ex: Executor, u: { id: string; nome: string; em
     para: u.email, motivo: "CONFIRMACAO", usuarioId: u.id,
     assunto: "Confirme seu e-mail — Orçamento de Obras",
     texto: `Olá, ${u.nome}.\n\nRecebemos o seu cadastro no sistema Orçamento de Obras. Para confirmar o seu e-mail, abra o link abaixo (válido por 48 horas):\n\n${link}\n\n` +
-      `Depois da confirmação, o administrador analisará o cadastro e liberará o acesso. Você receberá outro e-mail quando isso acontecer.\n\n` +
+      `Depois da confirmação, o cadastro será analisado (pelo gestor da organização, num pedido de acesso, ou pelo administrador do sistema) e o acesso será liberado. Você receberá outro e-mail quando isso acontecer.\n\n` +
       `Se você não fez este cadastro, ignore esta mensagem.`,
   });
 }
@@ -94,6 +100,13 @@ export async function criarCadastro(ex: Executor, d: DadosCadastro, ctx: Context
   const problema = validarForcaSenha(d.senha);
   if (problema) throw new ErroCadastro(problema);
   if (d.senha !== d.confirmacaoSenha) throw new ErroCadastro("A confirmação não confere com a senha.");
+  let pedido;
+  try {
+    pedido = validarPedidoOrganizacao(d.cnpjOrganizacao ?? "", d.nomeOrganizacao ?? "");
+  } catch (e) {
+    if (e instanceof ErroSolicitacao) throw new ErroCadastro(e.message);
+    throw e;
+  }
   await limitarPorIp(ex, "CADASTRO_SOLICITADO", ctx.ip);
 
   const existentes = await ex.consulta<{ id: string; email: string; nome: string; email_confirmado: boolean }>(
@@ -121,7 +134,11 @@ export async function criarCadastro(ex: Executor, d: DadosCadastro, ctx: Context
             VALUES ($1, $2, $3, $4, 'LEITOR', false, $5, $6, 'AUTOCADASTRO', now())`,
       params: [id, email, nome, await gerarHashSenha(d.senha), cpf, telefone || null],
     },
-    comandoAuditoria({ usuarioId: id, acao: "CADASTRO_SOLICITADO", entidade: "usuario", entidadeId: id, ip: ctx.ip, depois: { nome, email, telefone: telefone || null } }),
+    ...(pedido ? [await comandoSolicitacao(ex, id, pedido)] : []),
+    comandoAuditoria({
+      usuarioId: id, acao: "CADASTRO_SOLICITADO", entidade: "usuario", entidadeId: id, ip: ctx.ip,
+      depois: { nome, email, telefone: telefone || null, ...(pedido ? { cnpjOrganizacao: pedido.cnpj, nomeOrganizacao: pedido.nome } : {}) },
+    }),
   ]);
   await enviarConfirmacao(ex, { id, nome, email }, ctx.urlBase);
 }
@@ -144,15 +161,20 @@ export async function confirmarEmail(ex: Executor, token: string, urlBase: strin
     { sql: `UPDATE confirmacao_email SET usado_em = now() WHERE usuario_id = $1 AND usado_em IS NULL`, params: [c.usuario_id] },
     comandoAuditoria({ usuarioId: c.usuario_id, acao: "EMAIL_CONFIRMADO", entidade: "usuario", entidadeId: c.usuario_id }),
   ]);
-  const admins = await ex.consulta<{ email: string; id: string }>(
-    `SELECT u.id, u.email FROM usuario u JOIN usuario_permissao p ON p.usuario_id = u.id AND p.permissao = 'USUARIOS' WHERE u.ativo`,
-  );
-  for (const a of admins) {
+  const { solicitacao: s, paraGestores, destinatarios } = await destinatariosDoPedido(ex, c.usuario_id);
+  const dados = `Nome: ${c.nome}\nE-mail: ${c.email}\nCPF: ${c.cpf ? formatarCpf(c.cpf) : "—"}\nTelefone: ${c.telefone ?? "—"}`;
+  const pedido = !s ? "Pedido: usar o sistema como usuário individual (sem organização)."
+    : s.tipo === "ACESSO" ? `Pedido: acesso à organização “${s.organizacaoNome}” (CNPJ ${formatarCnpj(s.cnpj)}).`
+    : `Pedido: organização nova “${s.nome}” (CNPJ ${formatarCnpj(s.cnpj)}). Ao liberar o usuário, a organização é criada e ele se torna o gestor dela.`;
+  for (const a of destinatarios) {
     await enviarEmail(ex, {
-      para: a.email, motivo: "NOVO_CADASTRO", usuarioId: a.id,
-      assunto: `Novo cadastro aguardando liberação: ${c.nome}`,
-      texto: `Um novo usuário confirmou o e-mail e aguarda a liberação do acesso.\n\nNome: ${c.nome}\nE-mail: ${c.email}\nCPF: ${c.cpf ? formatarCpf(c.cpf) : "—"}\nTelefone: ${c.telefone ?? "—"}\n\n` +
-        `Para liberar, abra "Usuários e permissões", marque "Ativo" e as permissões desejadas:\n${urlBase}/usuarios`,
+      para: a.email, motivo: paraGestores ? "PEDIDO_ACESSO" : "NOVO_CADASTRO", usuarioId: a.id,
+      assunto: paraGestores ? `Pedido de acesso à organização: ${c.nome}` : `Novo cadastro aguardando liberação: ${c.nome}`,
+      texto: paraGestores
+        ? `Um novo usuário confirmou o e-mail e pede acesso à organização “${s!.organizacaoNome}”, da qual você é gestor(a).\n\n${dados}\n\n` +
+          `Para aprovar ou recusar, abra "Pedidos de acesso":\n${urlBase}/pedidos`
+        : `Um novo usuário confirmou o e-mail e aguarda a liberação do acesso.\n\n${dados}\n${pedido}\n\n` +
+          `Para liberar, abra "Usuários e permissões", marque "Ativo" e as permissões desejadas:\n${urlBase}/usuarios`,
     });
   }
   return { ok: true, nome: c.nome, jaConfirmado: false };

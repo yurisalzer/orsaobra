@@ -1,7 +1,8 @@
 /**
- * Organizações (multiorganização — etapa 1). Consulta e edição do nome e do
- * CNPJ pelo administrador. Membros, gestores e isolamento chegam nas
- * etapas seguintes (docs/PLANEJAMENTO_MAPA.md, seção 3).
+ * Organizações (multiorganização). Consulta e edição do nome e do CNPJ pelo
+ * administrador geral. Os espaços individuais (usuários cadastrados sem
+ * CNPJ) não aparecem aqui: são contados à parte e não têm CNPJ.
+ * Ver docs/PLANEJAMENTO_MAPA.md, seção 3.
  */
 import type { Executor } from "../banco/executor";
 import { comandoAuditoria } from "../auditoria";
@@ -33,7 +34,7 @@ export async function listarOrganizacoes(ex: Executor): Promise<Organizacao[]> {
     `SELECT o.id, o.nome, o.cnpj, o.ativa,
             (SELECT count(*)::int FROM obra b WHERE b.organizacao_id = o.id) AS obras,
             (SELECT count(*)::int FROM empresa e WHERE e.organizacao_id = o.id) AS empresas
-       FROM organizacao o ORDER BY lower(o.nome)`,
+       FROM organizacao o WHERE o.tipo = 'ORGANIZACAO' ORDER BY lower(o.nome)`,
   );
   const membros = await ex.consulta<MembroOrganizacao & { organizacaoId: string }>(
     `SELECT m.organizacao_id AS "organizacaoId", u.id AS "usuarioId", u.nome, u.email, m.gestor, u.ativo
@@ -45,6 +46,11 @@ export async function listarOrganizacoes(ex: Executor): Promise<Organizacao[]> {
     membros: membros.filter((m) => m.organizacaoId === o.id)
       .map((m) => ({ usuarioId: m.usuarioId, nome: m.nome, email: m.email, gestor: m.gestor, ativo: m.ativo })),
   }));
+}
+
+export async function contarEspacosIndividuais(ex: Executor): Promise<number> {
+  const [r] = await ex.consulta<{ n: number }>(`SELECT count(*)::int AS n FROM organizacao WHERE tipo = 'INDIVIDUAL'`);
+  return r.n;
 }
 
 /** Altera nome e CNPJ (CNPJ vazio = não informado). Auditado. */
@@ -59,7 +65,7 @@ export async function atualizarOrganizacao(
     cnpj = normalizarCnpj(d.cnpj);
     if (!cnpj) throw new ErroOrganizacao("CNPJ inválido. Confira os 14 dígitos.");
   }
-  const [antes] = await ex.consulta<{ nome: string; cnpj: string | null }>(`SELECT nome, cnpj FROM organizacao WHERE id = $1`, [id]);
+  const [antes] = await ex.consulta<{ nome: string; cnpj: string | null }>(`SELECT nome, cnpj FROM organizacao WHERE id = $1 AND tipo = 'ORGANIZACAO'`, [id]);
   if (!antes) throw new ErroOrganizacao("Organização não encontrada.");
   if (cnpj) {
     const [outra] = await ex.consulta<{ nome: string }>(`SELECT nome FROM organizacao WHERE cnpj = $1 AND id <> $2`, [cnpj, id]);

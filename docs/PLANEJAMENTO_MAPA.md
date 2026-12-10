@@ -3,8 +3,8 @@
 Versão 7 — 10/12/2026 (contrato herda a opção do orçamento)
 
 Este documento registra as decisões tomadas para dois módulos novos: o
-sistema multiorganização e o mapa de obras. **Ainda não há código.** Nesta versão
-não há pontos em aberto.
+sistema multiorganização e o mapa de obras. A implementação segue as etapas
+da seção 3. Nesta versão não há pontos em aberto.
 
 ---
 
@@ -314,7 +314,7 @@ mexe no banco de produção é feito um backup novo (`docs/BACKUP.md`).
 |---|---|---|
 | **1. Fundação** | Tabelas de organização e de membros (com a marca de gestor); dono (`organizacao_id`) em obras, empresas, itens próprios, BDIs e cabeçalhos; Prefeitura Municipal de Macaé criada com todos os dados e usuários atuais; tela "Organizações" para o administrador | Concluída (10/12/2026) |
 | **2. Isolamento** | Filtro por organização em todas as consultas do servidor; escolha da organização ativa por quem participa de mais de uma; testes que tentam ler dados de outra organização | Concluída (10/12/2026) |
-| 3. Cadastro com CNPJ | Campo CNPJ no cadastro; pedido de organização nova (liberado pelo administrador); pedido de acesso a organização existente (aprovado pelo gestor); usuário individual | — |
+| **3. Cadastro com CNPJ** | Campo CNPJ no cadastro; pedido de organização nova (liberado pelo administrador); pedido de acesso a organização existente (aprovado pelo gestor); usuário individual | Concluída (10/12/2026) |
 | 4. Gestores e permissões | Permissões por organização; gestor administra os usuários da sua organização; troca de gestor; bloqueio da retirada do último gestor | — |
 
 **Regras da etapa 1** (fundação):
@@ -362,3 +362,32 @@ mexe no banco de produção é feito um backup novo (`docs/BACKUP.md`).
 - **Ainda globais até a etapa 4:** as permissões e a tela de usuários (o
   administrador geral é quem tem "Usuários e permissões").
 
+**Como ficou a etapa 3** (cadastro com CNPJ):
+
+- **Cadastro.** A tela "Criar conta" tem a seção opcional "Organização", com o
+  CNPJ e o nome da organização. Com o CNPJ, o nome é obrigatório sempre, para
+  que a resposta não revele se a organização já usa o sistema.
+- **CNPJ de organização existente → pedido de acesso.** Depois da confirmação
+  do e-mail, os gestores ativos da organização são avisados e decidem na
+  página "Pedidos de acesso" (menu "Cadastros", visível para gestores e para
+  o administrador geral). Se a organização não tiver gestor ativo, o aviso vai
+  ao administrador geral. Aprovar ativa o usuário e o inclui como membro;
+  recusar mantém a conta sem acesso. O usuário é avisado por e-mail nos dois
+  casos. O administrador geral também pode aprovar, pela mesma página ou
+  marcando "Ativo" em "Usuários e permissões".
+- **CNPJ novo → pedido de organização nova.** A organização só é criada
+  quando o administrador geral libera o usuário ("Ativo" em "Usuários e
+  permissões"); o solicitante vira o primeiro gestor. Os pedidos pendentes
+  aparecem também na tela "Organizações". Outros pedidos de organização nova
+  com o mesmo CNPJ passam, nesse momento, a ser pedidos de acesso à
+  organização criada.
+- **Sem CNPJ → usuário individual.** Ao ser liberado pelo administrador, o
+  usuário ganha um **espaço individual** (organização do tipo individual, só
+  com ele), onde os seus orçamentos ficam isolados como os de qualquer
+  organização. Espaços individuais não têm CNPJ, não aparecem na tela
+  "Organizações" nem no seletor do administrador geral.
+- **Usuário criado pelo administrador** entra na organização ativa de quem o
+  cria.
+- **Permissões continuam globais até a etapa 4.** O usuário aprovado pelo
+  gestor entra sem permissões; o administrador geral é avisado por e-mail e
+  as define em "Usuários e permissões".

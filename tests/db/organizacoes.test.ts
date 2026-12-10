@@ -30,16 +30,17 @@ describe("multiorganização — fundação", () => {
     await ex.consulta(`INSERT INTO obra (nome, organizacao_id) VALUES ('Escola Municipal', $1)`, [ORGANIZACAO_PADRAO_ID]);
   });
 
-  it("usuário criado pelo administrador entra na organização padrão", async () => {
-    const id = await criarUsuario(ex, { nome: "Maria", email: "maria@t.com", senha: "SenhaForte2026", permissoes: ["CONSULTA"] }, admin);
+  it("usuário criado pelo administrador entra na organização ativa de quem cria", async () => {
+    const id = await criarUsuario(ex, { nome: "Maria", email: "maria@t.com", senha: "SenhaForte2026", permissoes: ["CONSULTA"] }, admin, ORGANIZACAO_PADRAO_ID);
     const m = await prisma.organizacaoMembro.findMany({ where: { usuarioId: id } });
     expect(m).toEqual([expect.objectContaining({ organizacaoId: ORGANIZACAO_PADRAO_ID, gestor: false })]);
   });
 
-  it("autocadastro só entra na organização quando o administrador libera o acesso", async () => {
+  it("autocadastro com o CNPJ da organização só entra nela quando o acesso é liberado", async () => {
+    await prisma.organizacao.update({ where: { id: ORGANIZACAO_PADRAO_ID }, data: { cnpj: "11222333000181" } });
     await criarCadastro(ex, {
       nome: "José da Silva", email: "jose@t.com", cpf: "529.982.247-25", telefone: "(22) 99999-0000",
-      senha: "SenhaForte2026", confirmacaoSenha: "SenhaForte2026",
+      senha: "SenhaForte2026", confirmacaoSenha: "SenhaForte2026", cnpjOrganizacao: "11.222.333/0001-81", nomeOrganizacao: "Prefeitura",
     }, { ip: null, urlBase: "http://localhost" });
     const jose = await prisma.usuario.findUniqueOrThrow({ where: { email: "jose@t.com" } });
     expect(await prisma.organizacaoMembro.count({ where: { usuarioId: jose.id } })).toBe(0);
@@ -49,6 +50,7 @@ describe("multiorganização — fundação", () => {
     await definirAtivo(ex, jose.id, false, admin);
     await definirAtivo(ex, jose.id, true, admin);
     expect(await prisma.organizacaoMembro.count({ where: { usuarioId: jose.id } })).toBe(1);
+    await prisma.organizacao.update({ where: { id: ORGANIZACAO_PADRAO_ID }, data: { cnpj: null } });
   });
 
   it("lista a organização com contagens e membros", async () => {

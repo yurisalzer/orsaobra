@@ -7,6 +7,7 @@ import { executor } from "../banco/servidor";
 import { CODIGOS_PERMISSAO, PERMISSOES, possuiPermissao, type Permissao } from "./permissoes";
 import { ipAtual } from "./requisicao";
 import { conferirSenha } from "./senha";
+import { ultimaSolicitacao } from "../organizacoes/solicitacoes";
 
 export type { Permissao } from "./permissoes";
 
@@ -42,7 +43,12 @@ export async function entrar(email: string, senha: string): Promise<ResultadoLog
   if (usuario && senhaOk && !(usuario.ativo && usuario.email_confirmado)) {
     await ex.transacao([comandoAuditoria({ usuarioId: usuario.id, acao: "LOGIN_NAO_LIBERADO", entidade: "usuario", entidadeId: usuario.id, ip })]);
     if (!usuario.email_confirmado) return { ok: false, mensagem: "Confirme o seu e-mail pelo link que enviamos antes de entrar.", reenviar: true };
-    if (!usuario.aprovado) return { ok: false, mensagem: "Seu cadastro foi recebido e aguarda a liberação do acesso pelo administrador. Você receberá um e-mail quando o acesso for liberado." };
+    if (!usuario.aprovado) {
+      const s = await ultimaSolicitacao(ex, usuario.id);
+      if (s?.situacao === "RECUSADA") return { ok: false, mensagem: "Seu pedido de acesso à organização não foi aprovado. Procure o gestor da organização ou o administrador do sistema." };
+      if (s?.tipo === "ACESSO") return { ok: false, mensagem: "Seu cadastro foi recebido e aguarda a aprovação do gestor da organização. Você receberá um e-mail quando o acesso for liberado." };
+      return { ok: false, mensagem: "Seu cadastro foi recebido e aguarda a liberação do acesso pelo administrador. Você receberá um e-mail quando o acesso for liberado." };
+    }
     return { ok: false, mensagem: "Usuário desativado. Fale com o administrador." };
   }
   if (!usuario || !senhaOk) {
@@ -109,7 +115,16 @@ export async function trocarOrganizacao(organizacaoId: string): Promise<boolean>
 
 export const COOKIE_ORGANIZACAO = "organizacao";
 
-export interface OrganizacaoDoUsuario { id: string; nome: string; /** é membro (o administrador geral também vê as que não é) */ membro: boolean }
+export interface OrganizacaoDoUsuario {
+  id: string;
+  nome: string;
+  /** é membro (o administrador geral também vê as que não é) */
+  membro: boolean;
+  /** é gestor desta organização */
+  gestor: boolean;
+  /** espaço individual (usuário cadastrado sem CNPJ) */
+  individual: boolean;
+}
 
 export interface UsuarioSessao {
   id: string;
@@ -132,10 +147,13 @@ export async function usuarioAtual(): Promise<UsuarioSessao | null> {
   const [u] = await (await executor()).consulta<Omit<UsuarioSessao, "organizacaoId">>(
     `SELECT u.id, u.email, u.nome,
             ARRAY(SELECT p.permissao FROM usuario_permissao p WHERE p.usuario_id = u.id ORDER BY p.permissao) AS permissoes,
-            coalesce((SELECT json_agg(json_build_object('id', g.id, 'nome', g.nome, 'membro', g.membro) ORDER BY g.nome, g.id)
-                        FROM (SELECT g.id, g.nome, EXISTS (SELECT 1 FROM organizacao_membro m WHERE m.organizacao_id = g.id AND m.usuario_id = u.id) AS membro
-                                FROM organizacao g WHERE g.ativa) g
-                       WHERE g.membro OR EXISTS (SELECT 1 FROM usuario_permissao p WHERE p.usuario_id = u.id AND p.permissao = 'USUARIOS')),
+            coalesce((SELECT json_agg(json_build_object('id', g.id, 'nome', g.nome, 'membro', m.usuario_id IS NOT NULL, 'gestor', coalesce(m.gestor, false),
+                                                  'individual', g.tipo = 'INDIVIDUAL') ORDER BY g.nome, g.id)
+                        FROM organizacao g LEFT JOIN organizacao_membro m ON m.organizacao_id = g.id AND m.usuario_id = u.id
+                       WHERE g.ativa
+                         -- o administrador geral vê todas as organizações; espaços individuais, só o próprio
+                         AND (m.usuario_id IS NOT NULL
+                              OR g.tipo = 'ORGANIZACAO' AND EXISTS (SELECT 1 FROM usuario_permissao p WHERE p.usuario_id = u.id AND p.permissao = 'USUARIOS'))),
                      '[]'::json) AS organizacoes
        FROM sessao s JOIN usuario u ON u.id = s.usuario_id
       WHERE s.token_hash = $1 AND s.expira_em > now() AND u.ativo AND u.email_confirmado_em IS NOT NULL`,

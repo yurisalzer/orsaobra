@@ -3,6 +3,7 @@ import { executorPg, type Executor } from "@/lib/banco/executor";
 import { MODELOS, possuiPermissao } from "@/lib/auth/permissoes";
 import { conferirSenha } from "@/lib/auth/senha";
 import { criarUsuario, definirAtivo, definirPermissao, listarUsuarios, redefinirSenha, substituirPermissoes } from "@/lib/auth/usuarios";
+import { ORGANIZACAO_PADRAO_ID as ORG } from "@/lib/organizacoes/padrao";
 import { limparBanco, prisma } from "./ajuda";
 
 let ex: Executor;
@@ -20,13 +21,13 @@ afterAll(async () => { await ex.encerrar?.(); await prisma.$disconnect(); });
 
 describe("usuários e permissões", () => {
   it("cria usuário com modelo e valida dados", async () => {
-    maria = await criarUsuario(ex, { nome: "Maria", email: " Maria@Exemplo.com ", senha: "SenhaForte2026", permissoes: ["ORCAMENTOS_EDITAR"] }, admin);
+    maria = await criarUsuario(ex, { nome: "Maria", email: " Maria@Exemplo.com ", senha: "SenhaForte2026", permissoes: ["ORCAMENTOS_EDITAR"] }, admin, ORG);
     const l = (await listarUsuarios(ex)).find((u) => u.id === maria)!;
     expect(l).toMatchObject({ email: "maria@exemplo.com", ativo: true, ultimoAcesso: null });
     expect(l.permissoes).toEqual(["ORCAMENTOS_EDITAR", "ORCAMENTOS_VER"]); // dependência incluída
-    await expect(criarUsuario(ex, { nome: "M2", email: "maria@exemplo.com", senha: "SenhaForte2026", permissoes: [] }, admin)).rejects.toThrow(/Já existe/);
-    await expect(criarUsuario(ex, { nome: "M3", email: "m3@exemplo.com", senha: "curta", permissoes: [] }, admin)).rejects.toThrow(/10 caracteres/);
-    await expect(criarUsuario(ex, { nome: "M4", email: "sem-arroba", senha: "SenhaForte2026", permissoes: [] }, admin)).rejects.toThrow(/E-mail inválido/);
+    await expect(criarUsuario(ex, { nome: "M2", email: "maria@exemplo.com", senha: "SenhaForte2026", permissoes: [] }, admin, ORG)).rejects.toThrow(/Já existe/);
+    await expect(criarUsuario(ex, { nome: "M3", email: "m3@exemplo.com", senha: "curta", permissoes: [] }, admin, ORG)).rejects.toThrow(/10 caracteres/);
+    await expect(criarUsuario(ex, { nome: "M4", email: "sem-arroba", senha: "SenhaForte2026", permissoes: [] }, admin, ORG)).rejects.toThrow(/E-mail inválido/);
     const aud = await prisma.auditoria.findFirstOrThrow({ where: { acao: "USUARIO_CRIADO", entidadeId: maria } });
     expect(aud.usuarioId).toBe(admin);
   });
@@ -55,7 +56,7 @@ describe("usuários e permissões", () => {
   });
 
   it("importação de bases é exclusiva do administrador (segue \"Usuários e permissões\")", async () => {
-    const joao = await criarUsuario(ex, { nome: "João", email: "joao@exemplo.com", senha: "SenhaForte2026", permissoes: ["CONSULTA", "IMPORTACAO"] }, admin);
+    const joao = await criarUsuario(ex, { nome: "João", email: "joao@exemplo.com", senha: "SenhaForte2026", permissoes: ["CONSULTA", "IMPORTACAO"] }, admin, ORG);
     expect((await listarUsuarios(ex)).find((u) => u.id === joao)!.permissoes).toEqual(["CONSULTA"]);
     expect(await definirPermissao(ex, joao, "IMPORTACAO", true, admin)).toEqual(["CONSULTA"]);
     expect(await definirPermissao(ex, joao, "USUARIOS", true, admin)).toEqual(["CONSULTA", "IMPORTACAO", "USUARIOS"]);

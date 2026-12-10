@@ -19,6 +19,7 @@ export async function acaoCadastrar(_: EstadoCadastro, form: FormData): Promise<
     await criarCadastro(await executor(), {
       nome: texto(form, "nome", 150), email: texto(form, "email"), senha: texto(form, "senha"),
       confirmacaoSenha: texto(form, "confirmacao"), cpf: texto(form, "cpf", 20), telefone: texto(form, "telefone", 30),
+      cnpjOrganizacao: texto(form, "cnpjOrganizacao", 30), nomeOrganizacao: texto(form, "nomeOrganizacao", 200),
     }, { ip: await ipAtual(), urlBase: await urlBase() });
     return { enviado: true, email: texto(form, "email").trim().toLowerCase() };
   } catch (e) {

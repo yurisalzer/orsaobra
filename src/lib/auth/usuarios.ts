@@ -5,7 +5,8 @@
  *  - ninguém retira de si mesmo a permissão USUARIOS nem desativa a si mesmo;
  *  - toda alteração é auditada (antes/depois).
  */
-import { comandoMembroPadrao } from "@/lib/organizacoes/padrao";
+import { comandosLiberacao } from "@/lib/organizacoes/solicitacoes";
+import { formatarCnpj } from "@/lib/empresas/servico";
 import { randomBytes } from "node:crypto";
 import type { Executor } from "../banco/executor";
 import { comandoAuditoria } from "../auditoria";
@@ -30,6 +31,10 @@ export interface UsuarioLista {
   emailConfirmado: boolean;
   /** Acesso já liberado alguma vez pelo administrador. */
   aprovado: boolean;
+  /** Organizações de que é membro (nomes; espaço individual incluído). */
+  organizacoes: string[];
+  /** Pedido feito no cadastro, ainda pendente. */
+  solicitacao: { tipo: "NOVA" | "ACESSO"; nome: string; cnpj: string } | null;
 }
 
 export async function listarUsuarios(ex: Executor): Promise<UsuarioLista[]> {
@@ -37,12 +42,19 @@ export async function listarUsuarios(ex: Executor): Promise<UsuarioLista[]> {
     `SELECT u.id, u.nome, u.email, u.ativo, u.cpf, u.telefone, u.origem,
             u.email_confirmado_em IS NOT NULL AS "emailConfirmado", u.aprovado_em IS NOT NULL AS aprovado,
             ARRAY(SELECT p.permissao FROM usuario_permissao p WHERE p.usuario_id = u.id ORDER BY p.permissao) AS permissoes,
+            ARRAY(SELECT o.nome FROM organizacao_membro m JOIN organizacao o ON o.id = m.organizacao_id WHERE m.usuario_id = u.id ORDER BY o.nome) AS organizacoes,
+            (SELECT json_build_object('tipo', s.tipo, 'nome', coalesce(o.nome, s.nome), 'cnpj', s.cnpj)
+               FROM solicitacao_organizacao s LEFT JOIN organizacao o ON o.id = s.organizacao_id
+              WHERE s.usuario_id = u.id AND s.situacao = 'PENDENTE') AS solicitacao,
             (SELECT to_char(max(a.criado_em) AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI') FROM auditoria a WHERE a.usuario_id = u.id AND a.acao = 'LOGIN') AS "ultimoAcesso",
             to_char(u.criado_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY') AS "criadoEm"
        FROM usuario u
       ORDER BY (u.aprovado_em IS NULL) DESC, u.ativo DESC, lower(u.nome)`,
   );
-  return l.map((u) => ({ ...u, cpf: u.cpf ? formatarCpf(u.cpf) : null }));
+  return l.map((u) => {
+    const sol = typeof u.solicitacao === "string" ? JSON.parse(u.solicitacao) as UsuarioLista["solicitacao"] : u.solicitacao;
+    return { ...u, cpf: u.cpf ? formatarCpf(u.cpf) : null, solicitacao: sol ? { ...sol, cnpj: formatarCnpj(sol.cnpj) } : null };
+  });
 }
 
 async function permissoesDe(ex: Executor, id: string) {
@@ -102,7 +114,8 @@ export async function substituirPermissoes(ex: Executor, alvoId: string, permiss
 
 /**
  * Ativa ou desativa. A primeira ativação de um autocadastro é a liberação do
- * acesso: registra aprovado_em e avisa o usuário por e-mail.
+ * acesso: registra aprovado_em, dá ao usuário a organização do pedido feito
+ * no cadastro (acesso, organização nova ou espaço individual) e o avisa por e-mail.
  */
 export async function definirAtivo(ex: Executor, alvoId: string, ativo: boolean, autorId: string, urlBase?: string) {
   if (alvoId === autorId && !ativo) throw new ErroUsuarios("Você não pode desativar o seu próprio usuário.");
@@ -111,12 +124,12 @@ export async function definirAtivo(ex: Executor, alvoId: string, ativo: boolean,
     `SELECT nome, email, aprovado_em IS NOT NULL AS aprovado, email_confirmado_em IS NOT NULL AS email_confirmado FROM usuario WHERE id = $1`, [alvoId],
   );
   const liberacao = ativo && !alvo.aprovado;
+  const destino = liberacao ? await comandosLiberacao(ex, { id: alvoId, nome: alvo.nome }, autorId) : null;
   await ex.transacao([
     { sql: `UPDATE usuario SET ativo = $2, aprovado_em = CASE WHEN $2 THEN coalesce(aprovado_em, now()) ELSE aprovado_em END, atualizado_em = now() WHERE id = $1`, params: [alvoId, ativo] },
     // desativado: encerra as sessões abertas
     ...(ativo ? [] : [{ sql: `DELETE FROM sessao WHERE usuario_id = $1`, params: [alvoId] }]),
-    // liberação do autocadastro: entra na organização padrão (etapa 1 do multiorganização: transitório)
-    ...(liberacao ? [comandoMembroPadrao(alvoId)] : []),
+    ...(destino?.comandos ?? []),
     garantirAdministrador,
     comandoAuditoria({ usuarioId: autorId, acao: liberacao ? "ACESSO_LIBERADO" : ativo ? "USUARIO_ATIVADO" : "USUARIO_DESATIVADO", entidade: "usuario", entidadeId: alvoId }),
   ]);
@@ -124,7 +137,7 @@ export async function definirAtivo(ex: Executor, alvoId: string, ativo: boolean,
     await enviarEmail(ex, {
       para: alvo.email, motivo: "ACESSO_LIBERADO", usuarioId: alvoId,
       assunto: "Acesso liberado — Orçamento de Obras",
-      texto: `Olá, ${alvo.nome}.\n\nO administrador liberou o seu acesso ao sistema Orçamento de Obras.` +
+      texto: `Olá, ${alvo.nome}.\n\nO administrador liberou o seu acesso ao sistema Orçamento de Obras. ${destino!.descricao}` +
         (urlBase ? ` Entre com o seu e-mail e a senha cadastrada: ${urlBase}/login` : " Entre com o seu e-mail e a senha cadastrada.") +
         (alvo.email_confirmado ? "" : "\n\nAntes, confirme o seu e-mail pelo link que enviamos no cadastro."),
     });
@@ -142,7 +155,10 @@ export function gerarSenhaProvisoria(): string {
   return s;
 }
 
-export async function criarUsuario(ex: Executor, d: { nome: string; email: string; senha: string; permissoes: Permissao[] }, autorId: string) {
+/** Cria o usuário já liberado, como membro da organização informada (a organização ativa de quem cria). */
+export async function criarUsuario(
+  ex: Executor, d: { nome: string; email: string; senha: string; permissoes: Permissao[] }, autorId: string, organizacaoId: string,
+) {
   const nome = d.nome.trim();
   const email = d.email.trim().toLowerCase();
   if (nome.length < 2) throw new ErroUsuarios("Informe o nome.");
@@ -156,7 +172,7 @@ export async function criarUsuario(ex: Executor, d: { nome: string; email: strin
   await ex.transacao([
     { sql: `INSERT INTO usuario (id, email, nome, senha_hash, papel, email_confirmado_em, aprovado_em, atualizado_em) VALUES ($1, $2, $3, $4, 'LEITOR', now(), now(), now())`, params: [id, email, nome, await gerarHashSenha(d.senha)] },
     { sql: `INSERT INTO usuario_permissao (usuario_id, permissao) SELECT $1, unnest($2::text[])`, params: [id, permissoes] },
-    comandoMembroPadrao(id), // etapa 1 do multiorganização: transitório
+    { sql: `INSERT INTO organizacao_membro (organizacao_id, usuario_id) VALUES ($1, $2)`, params: [organizacaoId, id] },
     comandoAuditoria({ usuarioId: autorId, acao: "USUARIO_CRIADO", entidade: "usuario", entidadeId: id, depois: { nome, email, permissoes } }),
   ]);
   return id;

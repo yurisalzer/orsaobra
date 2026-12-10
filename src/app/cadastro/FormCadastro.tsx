@@ -11,6 +11,11 @@ const mascaraCpf = (v: string) => {
   const d = v.replace(/\D/g, "").slice(0, 11);
   return d.replace(/^(\d{3})(\d)/, "$1.$2").replace(/^(\d{3})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d{1,2})$/, ".$1-$2");
 };
+/** Máscara 00.000.000/0000-00 enquanto digita. */
+const mascaraCnpj = (v: string) => {
+  const d = v.replace(/\D/g, "").slice(0, 14);
+  return d.replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2");
+};
 /** Máscara (00) 00000-0000 enquanto digita. */
 const mascaraTelefone = (v: string) => {
   const d = v.replace(/\D/g, "").slice(0, 11);
@@ -36,13 +41,17 @@ export function FormCadastro() {
   const [pendente, iniciar] = useTransition();
   const [cpf, setCpf] = useState("");
   const [telefone, setTelefone] = useState("");
+  const [cnpj, setCnpj] = useState("");
 
   if (estado.enviado) {
     return (
       <div role="status" className="space-y-3 text-sm text-slate-700">
         <p className="rounded-md bg-green-50 px-3 py-2 text-green-800">Cadastro recebido.</p>
         <p>Enviamos um e-mail para <strong>{estado.email}</strong> com o link de confirmação (válido por 48 horas). Abra o link para confirmar o seu e-mail.</p>
-        <p>Depois da confirmação, o administrador analisará o cadastro e liberará o acesso às funcionalidades. Você será avisado por e-mail.</p>
+        <p>
+          Depois da confirmação, o cadastro será analisado: pelo gestor da organização, se ela já usa o sistema, ou pelo administrador do sistema.
+          Você será avisado por e-mail quando o acesso for liberado.
+        </p>
         <p className="text-xs text-slate-500">Não chegou? Verifique a caixa de spam ou <Link href="/cadastro/reenviar" className="underline">peça um novo e-mail</Link>.</p>
       </div>
     );
@@ -68,6 +77,22 @@ export function FormCadastro() {
           <input name="telefone" type="tel" inputMode="tel" value={telefone} onChange={(e) => setTelefone(mascaraTelefone(e.target.value))} placeholder="(21) 90000-0000" autoComplete="tel" className={campo} />
         </Campo>
       </div>
+      <fieldset className="space-y-3 rounded-md border border-slate-200 p-3">
+        <legend className="px-1 text-sm font-medium text-slate-700">Organização <span className="font-normal text-slate-500">(opcional)</span></legend>
+        <p className="text-xs text-slate-500">
+          Informe a prefeitura, o órgão ou a empresa em que você trabalha. Se ela já usa o sistema, o gestor dela aprovará o seu acesso;
+          se ainda não usa, o administrador analisará o pedido de uma organização nova, e você será o gestor dela.
+          Deixe em branco para usar o sistema sozinho, como usuário individual.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Campo rotulo="CNPJ da organização">
+            <input name="cnpjOrganizacao" inputMode="numeric" value={cnpj} onChange={(e) => setCnpj(mascaraCnpj(e.target.value))} placeholder="00.000.000/0000-00" className={campo} />
+          </Campo>
+          <Campo rotulo="Nome da organização" ajuda="Obrigatório quando o CNPJ é informado.">
+            <input name="nomeOrganizacao" maxLength={160} required={cnpj.length > 0} autoComplete="organization" className={campo} />
+          </Campo>
+        </div>
+      </fieldset>
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo rotulo="Senha" obrigatorio ajuda="Mínimo de 10 caracteres, com letras e números.">
           <input name="senha" type="password" required minLength={10} maxLength={200} autoComplete="new-password" className={campo} />
@@ -81,7 +106,7 @@ export function FormCadastro() {
         <label>Site<input name="site" tabIndex={-1} autoComplete="off" /></label>
       </div>
       <p className="text-xs text-slate-500">
-        O cadastro não libera o acesso automaticamente: depois de confirmar o e-mail, o administrador define quais funcionalidades você poderá usar.
+        O cadastro não libera o acesso automaticamente: depois de confirmar o e-mail, o cadastro é analisado e o administrador define quais funcionalidades você poderá usar.
         A senha é guardada de forma cifrada (nunca em texto).
       </p>
       {estado.erro && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{estado.erro}</p>}

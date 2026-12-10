@@ -9,6 +9,13 @@ import { acaoAplicarModelo, acaoCriarUsuario, acaoDefinirAtivo, acaoDefinirPermi
 
 const campo = "mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm";
 
+/** O que a liberação faz, conforme o pedido feito no cadastro. */
+const destinoDaLiberacao = (u: UsuarioLista) => !u.solicitacao
+  ? "Sem CNPJ: ao liberar, ganha um espaço individual (usa o sistema sozinho)."
+  : u.solicitacao.tipo === "ACESSO"
+    ? `Pede acesso à organização “${u.solicitacao.nome}” (CNPJ ${u.solicitacao.cnpj}); o gestor dela também pode aprovar em “Pedidos de acesso”.`
+    : `Pede uma organização nova: “${u.solicitacao.nome}” (CNPJ ${u.solicitacao.cnpj}). Ao liberar, a organização é criada e ele(a) será o(a) gestor(a).`;
+
 function NovoUsuario({ aoFechar }: { aoFechar: () => void }) {
   const [d, setD] = useState({ nome: "", email: "", senha: "", modelo: "Orçamentista" });
   const [erro, setErro] = useState<string | null>(null);
@@ -36,7 +43,10 @@ function NovoUsuario({ aoFechar }: { aoFechar: () => void }) {
           </select>
         </label>
       </div>
-      <p className="text-xs text-slate-500">Depois de criar, ajuste as permissões nas caixas. Informe a senha ao usuário; ele pode trocá-la em “Minha conta”.</p>
+      <p className="text-xs text-slate-500">
+        O usuário entra na organização ativa (a escolhida no topo da página). Depois de criar, ajuste as permissões nas caixas.
+        Informe a senha ao usuário; ele pode trocá-la em “Minha conta”.
+      </p>
       {erro && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{erro}</p>}
       <div className="flex gap-2">
         <button onClick={criar} disabled={pendente} className="rounded-md bg-marca-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{pendente ? "Criando…" : "Criar usuário"}</button>
@@ -147,9 +157,11 @@ export function GestaoUsuarios({ usuarios, euId, emails, emailConfigurado }: { u
                     {(u.cpf || u.telefone) && <div className="text-xs text-slate-500">{u.cpf && <>CPF {u.cpf}</>}{u.cpf && u.telefone && " · "}{u.telefone && <>Tel. {u.telefone}</>}</div>}
                     <div className="text-xs text-slate-500">{rotuloPerfil(ps)} · último acesso: {u.ultimoAcesso ?? "nunca"}</div>
                     {u.origem === "AUTOCADASTRO" && <div className="text-xs text-slate-500">Autocadastro em {u.criadoEm}</div>}
+                    {u.organizacoes.length > 0 && <div className="text-xs text-slate-500">Organização: {u.organizacoes.join(", ")}</div>}
                     {aguardando && (
                       <div className="mt-1 text-xs font-medium text-amber-800">
                         Aguardando liberação — marque as permissões e depois “Ativo”{!u.emailConfirmado && " (e-mail ainda não confirmado)"}
+                        <div className="font-normal">{destinoDaLiberacao(u)}</div>
                       </div>
                     )}
                     {!aguardando && !u.emailConfirmado && <div className="mt-1 text-xs font-medium text-amber-800">E-mail ainda não confirmado: não consegue entrar</div>}
@@ -158,7 +170,7 @@ export function GestaoUsuarios({ usuarios, euId, emails, emailConfigurado }: { u
                     <input type="checkbox" checked={ativo} disabled={eu || pendente} aria-label={`Ativo — ${u.nome}`} className="h-4 w-4"
                       onChange={(e) => {
                         const v = e.target.checked;
-                        if (v && aguardando && !window.confirm(`Liberar o acesso de ${u.nome} com as permissões marcadas? Ele(a) será avisado(a) por e-mail.`)) return;
+                        if (v && aguardando && !window.confirm(`Liberar o acesso de ${u.nome} com as permissões marcadas? ${destinoDaLiberacao(u)} Ele(a) será avisado(a) por e-mail.`)) return;
                         setAtivos({ ...ativos, [u.id]: v });
                         rodar(() => acaoDefinirAtivo(u.id, v), () => { if (v && aguardando) setAviso(`Acesso de ${u.nome} liberado. Um e-mail de aviso foi registrado para ${u.email}.`); });
                       }} />
