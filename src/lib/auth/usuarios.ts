@@ -5,6 +5,7 @@
  *  - ninguém retira de si mesmo a permissão USUARIOS nem desativa a si mesmo;
  *  - toda alteração é auditada (antes/depois).
  */
+import { comandoMembroPadrao } from "@/lib/organizacoes/padrao";
 import { randomBytes } from "node:crypto";
 import type { Executor } from "../banco/executor";
 import { comandoAuditoria } from "../auditoria";
@@ -114,6 +115,8 @@ export async function definirAtivo(ex: Executor, alvoId: string, ativo: boolean,
     { sql: `UPDATE usuario SET ativo = $2, aprovado_em = CASE WHEN $2 THEN coalesce(aprovado_em, now()) ELSE aprovado_em END, atualizado_em = now() WHERE id = $1`, params: [alvoId, ativo] },
     // desativado: encerra as sessões abertas
     ...(ativo ? [] : [{ sql: `DELETE FROM sessao WHERE usuario_id = $1`, params: [alvoId] }]),
+    // liberação do autocadastro: entra na organização padrão (etapa 1 do multiorganização: transitório)
+    ...(liberacao ? [comandoMembroPadrao(alvoId)] : []),
     garantirAdministrador,
     comandoAuditoria({ usuarioId: autorId, acao: liberacao ? "ACESSO_LIBERADO" : ativo ? "USUARIO_ATIVADO" : "USUARIO_DESATIVADO", entidade: "usuario", entidadeId: alvoId }),
   ]);
@@ -153,6 +156,7 @@ export async function criarUsuario(ex: Executor, d: { nome: string; email: strin
   await ex.transacao([
     { sql: `INSERT INTO usuario (id, email, nome, senha_hash, papel, email_confirmado_em, aprovado_em, atualizado_em) VALUES ($1, $2, $3, $4, 'LEITOR', now(), now(), now())`, params: [id, email, nome, await gerarHashSenha(d.senha)] },
     { sql: `INSERT INTO usuario_permissao (usuario_id, permissao) SELECT $1, unnest($2::text[])`, params: [id, permissoes] },
+    comandoMembroPadrao(id), // etapa 1 do multiorganização: transitório
     comandoAuditoria({ usuarioId: autorId, acao: "USUARIO_CRIADO", entidade: "usuario", entidadeId: id, depois: { nome, email, permissoes } }),
   ]);
   return id;

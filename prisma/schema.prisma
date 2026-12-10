@@ -51,6 +51,7 @@ model Usuario {
   atualizadoEm      DateTime  @updatedAt @map("atualizado_em") @db.Timestamptz
 
   sessoes              Sessao[]
+  organizacoes         OrganizacaoMembro[]
   permissoes           UsuarioPermissao[]
   confirmacoes         ConfirmacaoEmail[]
   emails               EmailSaida[]
@@ -425,11 +426,15 @@ model ItemProprio {
   ativo              Boolean  @default(true)
   criadoPorId        String?  @map("criado_por_id") @db.Uuid
   atualizadoEm       DateTime @default(now()) @map("atualizado_em") @db.Timestamptz
+  organizacaoId      String   @default(dbgenerated("'a1c0e5b2-6d4f-4c8e-9b3a-2f7d8e1c4a60'::uuid")) @map("organizacao_id") @db.Uuid // etapa 1: DEFAULT = Macaé (transitório)
 
   item             ItemReferencia    @relation(fields: [itemId], references: [id])
   itemVersao       ItemVersao        @relation(fields: [itemVersaoId], references: [id])
   composicaoVersao ComposicaoVersao? @relation(fields: [composicaoVersaoId], references: [id])
 
+  organizacao Organizacao @relation(fields: [organizacaoId], references: [id])
+
+  @@index([organizacaoId], map: "item_proprio_organizacao_idx")
   @@map("item_proprio")
 }
 
@@ -534,7 +539,7 @@ enum TipoParcelaBdi {
 
 model BdiPerfil {
   id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  nome                String   @unique
+  nome                String
   descricao           String?
   /// BDI informado diretamente (ex.: fixado em edital), em vez de calculado pelas parcelas
   percentualInformado Decimal? @map("percentual_informado") @db.Decimal(9, 6)
@@ -542,11 +547,16 @@ model BdiPerfil {
   formula             String?
   ativo               Boolean  @default(true)
   criadoEm            DateTime @default(now()) @map("criado_em") @db.Timestamptz
+  organizacaoId       String   @default(dbgenerated("'a1c0e5b2-6d4f-4c8e-9b3a-2f7d8e1c4a60'::uuid")) @map("organizacao_id") @db.Uuid // etapa 1: DEFAULT = Macaé (transitório)
 
   parcelas BdiParcela[]
   revisoes OrcamentoRevisao[]
   itensOrc ItemOrcamento[]
 
+  organizacao Organizacao @relation(fields: [organizacaoId], references: [id])
+
+  @@unique([organizacaoId, nome], map: "bdi_perfil_nome_key")
+  @@index([organizacaoId], map: "bdi_perfil_organizacao_idx")
   @@map("bdi_perfil")
 }
 
@@ -581,6 +591,7 @@ model Obra {
   uf               String   @default("RJ") @db.Char(2)
   criadoPorId      String?  @map("criado_por_id") @db.Uuid
   criadoEm         DateTime @default(now()) @map("criado_em") @db.Timestamptz
+  organizacaoId    String   @default(dbgenerated("'a1c0e5b2-6d4f-4c8e-9b3a-2f7d8e1c4a60'::uuid")) @map("organizacao_id") @db.Uuid // etapa 1: DEFAULT = Macaé (transitório)
 
   orcamentos Orcamento[]
   contratos  Contrato[]
@@ -588,23 +599,30 @@ model Obra {
   criadoPor  Usuario?            @relation("ObraCriadaPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
   cabecalho  CabecalhoRelatorio? @relation(fields: [cabecalhoId], references: [id], onDelete: SetNull)
 
+  organizacao Organizacao @relation(fields: [organizacaoId], references: [id])
+
+  @@index([organizacaoId], map: "obra_organizacao_idx")
   @@map("obra")
 }
 
 /// Cabeçalho (timbre) dos relatórios: logo e linhas de texto.
 model CabecalhoRelatorio {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  nome         String
-  linhas       String[] @default([])
-  logoTipo     String?  @map("logo_tipo")
-  logoBase64   String?  @map("logo_base64")
-  padrao       Boolean  @default(false)
-  ativo        Boolean  @default(true)
-  criadoEm     DateTime @default(now()) @map("criado_em") @db.Timestamptz
-  atualizadoEm DateTime @default(now()) @map("atualizado_em") @db.Timestamptz
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nome          String
+  linhas        String[] @default([])
+  logoTipo      String?  @map("logo_tipo")
+  logoBase64    String?  @map("logo_base64")
+  padrao        Boolean  @default(false)
+  ativo         Boolean  @default(true)
+  criadoEm      DateTime @default(now()) @map("criado_em") @db.Timestamptz
+  atualizadoEm  DateTime @default(now()) @map("atualizado_em") @db.Timestamptz
+  organizacaoId String   @default(dbgenerated("'a1c0e5b2-6d4f-4c8e-9b3a-2f7d8e1c4a60'::uuid")) @map("organizacao_id") @db.Uuid // etapa 1: DEFAULT = Macaé (transitório)
 
   obras Obra[]
 
+  organizacao Organizacao @relation(fields: [organizacaoId], references: [id])
+
+  @@index([organizacaoId], map: "cabecalho_relatorio_organizacao_idx")
   @@map("cabecalho_relatorio")
 }
 
@@ -939,7 +957,7 @@ model Empresa {
   id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   razaoSocial        String   @map("razao_social")
   nomeFantasia       String?  @map("nome_fantasia")
-  cnpj               String   @unique(map: "empresa_cnpj_key")
+  cnpj               String
   inscricaoEstadual  String?  @map("inscricao_estadual")
   inscricaoMunicipal String?  @map("inscricao_municipal")
   cep                String?
@@ -960,11 +978,16 @@ model Empresa {
   criadoEm           DateTime @default(now()) @map("criado_em") @db.Timestamptz
   atualizadoEm       DateTime @default(now()) @map("atualizado_em") @db.Timestamptz
   versao             Int      @default(1)
+  organizacaoId      String   @default(dbgenerated("'a1c0e5b2-6d4f-4c8e-9b3a-2f7d8e1c4a60'::uuid")) @map("organizacao_id") @db.Uuid // etapa 1: DEFAULT = Macaé (transitório)
 
   criadoPor    Usuario?             @relation("EmpresaCriadaPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
   responsaveis EmpresaResponsavel[]
   contratos    Contrato[]
 
+  organizacao Organizacao @relation(fields: [organizacaoId], references: [id])
+
+  @@unique([organizacaoId, cnpj], map: "empresa_cnpj_key")
+  @@index([organizacaoId], map: "empresa_organizacao_idx")
   @@map("empresa")
 }
 
@@ -1057,4 +1080,42 @@ model CronogramaDesembolso {
   @@id([grupoId, periodo])
   @@index([contratoId], map: "cronograma_desembolso_contrato_idx")
   @@map("cronograma_desembolso")
+}
+
+// -----------------------------------------------------------------------------
+// Multiorganização (docs/PLANEJAMENTO_MAPA.md, seção 3)
+// -----------------------------------------------------------------------------
+
+/// Prefeitura, órgão ou empresa com espaço isolado. As bases oficiais são compartilhadas.
+model Organizacao {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nome         String
+  cnpj         String?  @unique(map: "organizacao_cnpj_key") // somente dígitos
+  ativa        Boolean  @default(true)
+  criadoEm     DateTime @default(now()) @map("criado_em") @db.Timestamptz
+  atualizadoEm DateTime @default(now()) @map("atualizado_em") @db.Timestamptz
+
+  membros    OrganizacaoMembro[]
+  obras      Obra[]
+  empresas   Empresa[]
+  proprios   ItemProprio[]
+  bdis       BdiPerfil[]
+  cabecalhos CabecalhoRelatorio[]
+
+  @@map("organizacao")
+}
+
+/// Usuário membro de uma organização (um usuário pode estar em várias).
+model OrganizacaoMembro {
+  organizacaoId String   @map("organizacao_id") @db.Uuid
+  usuarioId     String   @map("usuario_id") @db.Uuid
+  gestor        Boolean  @default(false)
+  criadoEm      DateTime @default(now()) @map("criado_em") @db.Timestamptz
+
+  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  usuario     Usuario     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@id([organizacaoId, usuarioId])
+  @@index([usuarioId], map: "organizacao_membro_usuario_idx")
+  @@map("organizacao_membro")
 }

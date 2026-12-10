@@ -29,6 +29,7 @@ function montarMenu(u: { permissoes: readonly Permissao[] }): GrupoMenu[] {
       { href: "/empresas", rotulo: "Empresas", permissao: "MEDICOES_VER" },
       { href: "/cabecalhos", rotulo: "Cabeçalhos", permissao: "CABECALHOS" },
       { href: "/usuarios", rotulo: "Usuários e Permissões", permissao: "USUARIOS" },
+      { href: "/organizacoes", rotulo: "Organizações", permissao: "USUARIOS" },
       { href: "/setores", rotulo: "Setores", permissao: "USUARIOS", emBreve: true },
     ]),
     ...grupo("Administrador", [

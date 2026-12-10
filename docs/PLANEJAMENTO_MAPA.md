@@ -300,3 +300,33 @@ A busca por endereço (geocodificação) depende de um serviço externo. Assim
 como o provedor de mapas, ele deve ficar numa configuração fácil de trocar.
 O serviço público do OpenStreetMap (Nominatim) tem limite de uma consulta por
 segundo e exige identificação do sistema.
+
+---
+
+## 3. Etapas de implementação
+
+Cada etapa é publicada e testada antes da seguinte. Antes de cada etapa que
+mexe no banco de produção é feito um backup novo (`docs/BACKUP.md`).
+
+### Multiorganização
+
+| Etapa | Conteúdo | Situação |
+|---|---|---|
+| **1. Fundação** | Tabelas de organização e de membros (com a marca de gestor); dono (`organizacao_id`) em obras, empresas, itens próprios, BDIs e cabeçalhos; Prefeitura Municipal de Macaé criada com todos os dados e usuários atuais; tela "Organizações" para o administrador | Em andamento |
+| 2. Isolamento | Filtro por organização em todas as consultas do servidor; escolha da organização ativa por quem participa de mais de uma; testes que tentam ler dados de outra organização | — |
+| 3. Cadastro com CNPJ | Campo CNPJ no cadastro; pedido de organização nova (liberado pelo administrador); pedido de acesso a organização existente (aprovado pelo gestor); usuário individual | — |
+| 4. Gestores e permissões | Permissões por organização; gestor administra os usuários da sua organização; troca de gestor; bloqueio da retirada do último gestor | — |
+
+**Regras transitórias da etapa 1** (valem só enquanto existir uma única
+organização e são retiradas na etapa 2):
+
+- O dono dos registros novos é preenchido pelo banco com a organização
+  padrão (Macaé). O sistema continua funcionando exatamente como antes.
+- Usuários criados pelo administrador, ou liberados por ele após o
+  autocadastro, entram na organização padrão.
+- Os gestores iniciais de Macaé são os usuários com a permissão "Usuários e
+  permissões". A marca de gestor ainda não dá nenhum poder novo (etapa 4).
+- O CNPJ de Macaé não é inventado: fica em branco até o administrador
+  informar na tela "Organizações".
+- A unicidade do CNPJ das empresas contratadas e do nome do perfil de BDI
+  passa a valer por organização.
