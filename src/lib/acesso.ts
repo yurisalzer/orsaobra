@@ -116,7 +116,8 @@ export async function listarCompartilhamento(ex: Executor, recurso: Recurso, id:
   const r = await ex.consulta<{ id: string; nome: string; email: string; administrador: boolean; pode_editar: boolean | null; editar_geral: boolean }>(
     `SELECT u.id, u.nome, u.email,
             EXISTS (SELECT 1 FROM usuario_permissao p WHERE p.usuario_id = u.id AND p.permissao = 'USUARIOS') AS administrador,
-            EXISTS (SELECT 1 FROM usuario_permissao p WHERE p.usuario_id = u.id AND p.permissao = $2) AS editar_geral,
+            (EXISTS (SELECT 1 FROM usuario_permissao p WHERE p.usuario_id = u.id AND p.permissao = 'USUARIOS')
+             OR EXISTS (SELECT 1 FROM organizacao_permissao p WHERE p.usuario_id = u.id AND p.organizacao_id = $3 AND p.permissao = $2)) AS editar_geral,
             a.pode_editar
        FROM usuario u LEFT JOIN ${t.acesso} a ON a.usuario_id = u.id AND a.${t.coluna} = $1
       WHERE u.ativo AND u.email_confirmado_em IS NOT NULL

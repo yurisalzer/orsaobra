@@ -16,8 +16,10 @@ let contrato: string;
 const EDITOR = ["ORCAMENTOS_VER", "ORCAMENTOS_EDITAR", "MEDICOES_VER", "MEDICOES_EDITAR"];
 async function usuario(nome: string, permissoes: string[]) {
   const u = await prisma.usuario.create({ data: { email: `${nome}@acesso.t`, nome, senhaHash: "x", emailConfirmadoEm: new Date() } });
-  await prisma.usuarioPermissao.createMany({ data: permissoes.map((permissao) => ({ usuarioId: u.id, permissao })) });
   await prisma.organizacaoMembro.create({ data: { organizacaoId: ORG, usuarioId: u.id } });
+  // "Usuários e permissões" é global (administrador geral); as demais, por organização
+  if (permissoes.includes("USUARIOS")) await prisma.usuarioPermissao.create({ data: { usuarioId: u.id, permissao: "USUARIOS" } });
+  await prisma.organizacaoPermissao.createMany({ data: permissoes.filter((p) => p !== "USUARIOS" && p !== "IMPORTACAO").map((permissao) => ({ organizacaoId: ORG, usuarioId: u.id, permissao })) });
   usuarios[nome] = { id: u.id, permissoes, organizacaoId: ORG };
 }
 

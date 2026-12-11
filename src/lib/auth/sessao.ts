@@ -124,13 +124,18 @@ export interface OrganizacaoDoUsuario {
   gestor: boolean;
   /** espaço individual (usuário cadastrado sem CNPJ) */
   individual: boolean;
+  /** permissões do usuário nesta organização */
+  permissoes: string[];
 }
 
 export interface UsuarioSessao {
   id: string;
   email: string;
   nome: string;
+  /** Permissões efetivas na organização ativa (o administrador geral tem todas). */
   permissoes: Permissao[];
+  /** Administrador geral do sistema ("Usuários e permissões"). */
+  administrador: boolean;
   /** Organizações que o usuário pode usar (o administrador geral, todas as ativas). */
   organizacoes: OrganizacaoDoUsuario[];
   /** Organização ativa: todos os dados mostrados e gravados são dela. null = nenhuma. */
@@ -144,11 +149,14 @@ export async function usuarioAtual(): Promise<UsuarioSessao | null> {
   const jar = await cookies();
   const token = jar.get(COOKIE_SESSAO)?.value;
   if (!token) return null;
-  const [u] = await (await executor()).consulta<Omit<UsuarioSessao, "organizacaoId">>(
+  const [u] = await (await executor()).consulta<Omit<UsuarioSessao, "organizacaoId" | "permissoes">>(
     `SELECT u.id, u.email, u.nome,
-            ARRAY(SELECT p.permissao FROM usuario_permissao p WHERE p.usuario_id = u.id ORDER BY p.permissao) AS permissoes,
+            EXISTS (SELECT 1 FROM usuario_permissao p WHERE p.usuario_id = u.id AND p.permissao = 'USUARIOS') AS administrador,
             coalesce((SELECT json_agg(json_build_object('id', g.id, 'nome', g.nome, 'membro', m.usuario_id IS NOT NULL, 'gestor', coalesce(m.gestor, false),
-                                                  'individual', g.tipo = 'INDIVIDUAL') ORDER BY g.nome, g.id)
+                                                  'individual', g.tipo = 'INDIVIDUAL',
+                                                  'permissoes', ARRAY(SELECT op.permissao FROM organizacao_permissao op
+                                                                       WHERE op.organizacao_id = g.id AND op.usuario_id = u.id ORDER BY op.permissao))
+                                      ORDER BY g.nome, g.id)
                         FROM organizacao g LEFT JOIN organizacao_membro m ON m.organizacao_id = g.id AND m.usuario_id = u.id
                        WHERE g.ativa
                          -- o administrador geral vê todas as organizações; espaços individuais, só o próprio
@@ -165,11 +173,21 @@ export async function usuarioAtual(): Promise<UsuarioSessao | null> {
   // sem escolha válida, a primeira de que é membro (ou a primeira disponível)
   const escolhida = jar.get(COOKIE_ORGANIZACAO)?.value;
   const organizacaoId = organizacoes.find((o) => o.id === escolhida)?.id ?? organizacoes.find((o) => o.membro)?.id ?? organizacoes[0]?.id ?? null;
-  return { ...u, organizacoes, organizacaoId, permissoes: u.permissoes.filter((p): p is Permissao => CODIGOS_PERMISSAO.includes(p)) };
+  // administrador geral: todas as permissões em qualquer organização; os demais, as da organização ativa
+  const daOrganizacao = organizacoes.find((o) => o.id === organizacaoId)?.permissoes ?? [];
+  const permissoes = u.administrador ? [...CODIGOS_PERMISSAO] : daOrganizacao.filter((p): p is Permissao => CODIGOS_PERMISSAO.includes(p as Permissao));
+  return { ...u, organizacoes, organizacaoId, permissoes };
 }
 
 export function temPermissao(u: { permissoes: readonly string[] }, p: Permissao): boolean {
   return possuiPermissao(u.permissoes, p);
+}
+
+/** Pode administrar os membros da organização ativa: administrador geral ou gestor dela (não vale para espaço individual). */
+export function gereOrganizacaoAtiva(u: UsuarioSessao): boolean {
+  if (u.administrador) return true;
+  const o = u.organizacoes.find((x) => x.id === u.organizacaoId);
+  return !!o && o.gestor && !o.individual;
 }
 
 /** Erro de permissão em ações do servidor (vira mensagem para o usuário). */

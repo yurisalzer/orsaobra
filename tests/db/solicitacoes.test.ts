@@ -5,9 +5,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { executorPg, type Executor } from "@/lib/banco/executor";
-import { MODELOS } from "@/lib/auth/permissoes";
+import { MODELOS_ORGANIZACAO } from "@/lib/auth/permissoes";
 import { confirmarEmail, criarCadastro, type DadosCadastro } from "@/lib/auth/cadastro";
-import { definirAtivo, listarUsuarios } from "@/lib/auth/usuarios";
+import { definirAtivo, listarAguardando } from "@/lib/auth/usuarios";
 import { ORGANIZACAO_PADRAO_ID as MACAE } from "@/lib/organizacoes/padrao";
 import { atualizarOrganizacao, contarEspacosIndividuais, listarOrganizacoes } from "@/lib/organizacoes/servico";
 import { decidirPedidoAcesso, ehGestor, listarPedidosAcesso, listarPedidosOrganizacaoNova } from "@/lib/organizacoes/solicitacoes";
@@ -36,7 +36,7 @@ beforeAll(async () => {
   ex = await executorPg(process.env.DATABASE_URL!);
   await limparBanco();
   admin = (await prisma.usuario.create({ data: { email: "admin@t.com", nome: "Admin", senhaHash: "x", papel: "ADMIN", emailConfirmadoEm: new Date() } })).id;
-  await prisma.usuarioPermissao.createMany({ data: MODELOS[2].permissoes.map((permissao) => ({ usuarioId: admin, permissao })) });
+  await prisma.usuarioPermissao.create({ data: { usuarioId: admin, permissao: "USUARIOS" } });
   gestorMacae = (await prisma.usuario.create({ data: { email: "gestor@t.com", nome: "Gestora Macaé", senhaHash: "x", emailConfirmadoEm: new Date() } })).id;
   await prisma.organizacao.update({ where: { id: MACAE }, data: { cnpj: CNPJ_MACAE } });
   await prisma.organizacaoMembro.create({ data: { organizacaoId: MACAE, usuarioId: gestorMacae, gestor: true } });
@@ -55,7 +55,7 @@ describe("cadastro com CNPJ", () => {
     await cadastro("ind@t.com", "08301661305");
     const u = await usuario("ind@t.com");
     expect(await prisma.solicitacaoOrganizacao.count({ where: { usuarioId: u.id } })).toBe(0);
-    expect((await listarUsuarios(ex)).find((x) => x.id === u.id)!.solicitacao).toBeNull();
+    expect((await listarAguardando(ex)).find((x) => x.id === u.id)!.solicitacao).toBeNull();
     await confirmar("ind@t.com");
     // aviso vai para o administrador, com o tipo de pedido
     const aviso = await prisma.emailSaida.findFirstOrThrow({ where: { motivo: "NOVO_CADASTRO", para: "admin@t.com" }, orderBy: { criadoEm: "desc" } });
@@ -86,7 +86,7 @@ describe("cadastro com CNPJ", () => {
     expect(await prisma.solicitacaoOrganizacao.findUniqueOrThrow({ where: { id: (await prisma.solicitacaoOrganizacao.findFirstOrThrow({ where: { usuarioId: u1.id } })).id } }))
       .toMatchObject({ tipo: "NOVA", cnpj: CNPJ_NOVO, nome: "Prefeitura de Rio das Ostras", situacao: "PENDENTE", organizacaoId: null });
     expect((await listarPedidosOrganizacaoNova(ex)).map((p) => p.nome)).toEqual(["Prefeitura de Rio das Ostras", "PM Rio das Ostras"]);
-    expect((await listarUsuarios(ex)).find((x) => x.id === u1.id)!.solicitacao).toEqual({ tipo: "NOVA", nome: "Prefeitura de Rio das Ostras", cnpj: "62.527.601/0001-04" });
+    expect((await listarAguardando(ex)).find((x) => x.id === u1.id)!.solicitacao).toEqual({ tipo: "NOVA", nome: "Prefeitura de Rio das Ostras", cnpj: "62.527.601/0001-04" });
 
     await confirmar("nova1@t.com");
     await definirAtivo(ex, u1.id, true, admin);
@@ -129,14 +129,14 @@ describe("cadastro com CNPJ", () => {
     await prisma.organizacaoMembro.create({ data: { organizacaoId: MACAE, usuarioId: membro } });
     await expect(decidirPedidoAcesso(ex, pedidos[0].id, true, { id: membro, administrador: false })).rejects.toThrow(/não encontrado/);
 
-    await decidirPedidoAcesso(ex, pedidos[0].id, true, { id: gestorMacae, administrador: false }, "http://localhost");
+    await decidirPedidoAcesso(ex, pedidos[0].id, true, { id: gestorMacae, administrador: false }, "http://localhost", MODELOS_ORGANIZACAO[0].permissoes);
     const depois = await usuario("acesso@t.com");
     expect(depois.ativo).toBe(true);
     expect(depois.aprovadoEm).not.toBeNull();
     expect(await prisma.organizacaoMembro.findMany({ where: { usuarioId: u.id } })).toEqual([expect.objectContaining({ organizacaoId: MACAE, gestor: false })]);
-    expect(await prisma.usuarioPermissao.count({ where: { usuarioId: u.id } })).toBe(0); // permissões: administrador geral, até a etapa 4
+    expect(await prisma.usuarioPermissao.count({ where: { usuarioId: u.id } })).toBe(0);
+    expect((await prisma.organizacaoPermissao.findMany({ where: { usuarioId: u.id } })).map((p) => p.permissao).sort()).toEqual(["CONSULTA", "MEDICOES_VER", "ORCAMENTOS_VER", "RELATORIOS"]);
     expect(await prisma.emailSaida.count({ where: { para: "acesso@t.com", motivo: "ACESSO_LIBERADO" } })).toBe(1);
-    expect(await prisma.emailSaida.count({ where: { para: "admin@t.com", motivo: "ACESSO_APROVADO_GESTOR" } })).toBe(1);
     expect(await prisma.auditoria.count({ where: { acao: "ACESSO_ORGANIZACAO_APROVADO", usuarioId: gestorMacae } })).toBe(1);
     // já decidido: não decide de novo
     await expect(decidirPedidoAcesso(ex, pedidos[0].id, false, { id: gestorMacae, administrador: false })).rejects.toThrow(/já decidido/);

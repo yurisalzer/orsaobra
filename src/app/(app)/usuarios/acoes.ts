@@ -2,18 +2,26 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { ErroPermissao, exigirPermissao } from "@/lib/auth/sessao";
-import { CODIGOS_PERMISSAO, type Permissao } from "@/lib/auth/permissoes";
-import { criarUsuario, definirAtivo, definirPermissao, ErroUsuarios, redefinirSenha, substituirPermissoes } from "@/lib/auth/usuarios";
+import { ErroPermissao, exigirLogin, exigirPermissao } from "@/lib/auth/sessao";
+import { CODIGOS_ORGANIZACAO, type Permissao } from "@/lib/auth/permissoes";
+import {
+  criarUsuario, definirAdministrador, definirAtivo, definirGestor, definirPermissao, ErroUsuarios, redefinirSenha, removerMembro, substituirPermissoes,
+  type Autor,
+} from "@/lib/auth/usuarios";
 import { executor } from "@/lib/banco/servidor";
 import { urlBase } from "@/lib/auth/requisicao";
 
 type Resultado<T> = { ok: true; dados: T } | { ok: false; erro: string };
 
-async function executar<T>(f: (autorId: string, organizacaoId: string) => Promise<T>): Promise<Resultado<T>> {
+/**
+ * Executa a ação. Com `soAdministrador`, exige o administrador geral; sem ela,
+ * basta estar logado: o serviço confere se é gestor da organização ativa (ou
+ * administrador geral). As ações sobre membros valem sempre para a organização ativa.
+ */
+async function executar<T>(soAdministrador: boolean, f: (autor: Autor, organizacaoId: string) => Promise<T>): Promise<Resultado<T>> {
   try {
-    const u = await exigirPermissao("USUARIOS");
-    const dados = await f(u.id, u.organizacaoId);
+    const u = soAdministrador ? await exigirPermissao("USUARIOS") : await exigirLogin();
+    const dados = await f({ id: u.id, administrador: u.administrador }, u.organizacaoId);
     revalidatePath("/usuarios");
     return { ok: true, dados };
   } catch (e) {
@@ -21,30 +29,46 @@ async function executar<T>(f: (autorId: string, organizacaoId: string) => Promis
     if (e instanceof ErroUsuarios || e instanceof ErroPermissao) return { ok: false, erro: e.message };
     if (e instanceof z.ZodError) return { ok: false, erro: e.issues[0]?.message ?? "Dados inválidos." };
     const msg = (e as Error).message ?? "";
-    if (/ao menos um usuário ativo/.test(msg)) return { ok: false, erro: msg.replace(/^.*?ERROR:\s*/, "") };
+    if (/ao menos um usuário ativo|ao menos um gestor/.test(msg)) return { ok: false, erro: msg.replace(/^.*?ERROR:\s*/, "") };
     console.error(e);
     return { ok: false, erro: "Não foi possível salvar. Tente novamente." };
   }
 }
 
 const uuid = z.string().uuid();
-const permissao = z.enum(CODIGOS_PERMISSAO as [Permissao, ...Permissao[]]);
+const permissao = z.enum(CODIGOS_ORGANIZACAO as [Permissao, ...Permissao[]]);
+const permissoes = z.array(permissao);
 
+// --- gestor da organização ativa ou administrador geral
 export async function acaoDefinirPermissao(usuarioId: string, p: string, conceder: boolean) {
-  return executar((autor) => executor().then((ex) => definirPermissao(ex, uuid.parse(usuarioId), permissao.parse(p), conceder, autor)));
+  return executar(false, (autor, org) => executor().then((ex) => definirPermissao(ex, org, uuid.parse(usuarioId), permissao.parse(p), conceder, autor)));
 }
-export async function acaoAplicarModelo(usuarioId: string, permissoes: string[]) {
-  return executar((autor) => executor().then((ex) => substituirPermissoes(ex, uuid.parse(usuarioId), z.array(permissao).parse(permissoes), autor)));
+export async function acaoAplicarModelo(usuarioId: string, lista: string[]) {
+  return executar(false, (autor, org) => executor().then((ex) => substituirPermissoes(ex, org, uuid.parse(usuarioId), permissoes.parse(lista), autor)));
 }
+export async function acaoDefinirGestor(usuarioId: string, gestor: boolean) {
+  return executar(false, (autor, org) => executor().then((ex) => definirGestor(ex, org, uuid.parse(usuarioId), z.boolean().parse(gestor), autor)));
+}
+export async function acaoRemoverMembro(usuarioId: string) {
+  return executar(false, (autor, org) => executor().then((ex) => removerMembro(ex, org, uuid.parse(usuarioId), autor)));
+}
+
+// --- só o administrador geral
 export async function acaoDefinirAtivo(usuarioId: string, ativo: boolean) {
-  return executar((autor) => executor().then(async (ex) => definirAtivo(ex, uuid.parse(usuarioId), ativo, autor, await urlBase())));
+  return executar(true, (autor) => executor().then(async (ex) => definirAtivo(ex, uuid.parse(usuarioId), z.boolean().parse(ativo), autor.id, await urlBase())));
+}
+export async function acaoLiberar(usuarioId: string, lista: string[]) {
+  return executar(true, (autor) => executor().then(async (ex) => definirAtivo(ex, uuid.parse(usuarioId), true, autor.id, await urlBase(), permissoes.parse(lista))));
+}
+export async function acaoDefinirAdministrador(usuarioId: string, sim: boolean) {
+  return executar(true, (autor) => executor().then((ex) => definirAdministrador(ex, uuid.parse(usuarioId), z.boolean().parse(sim), autor)));
 }
 export async function acaoCriarUsuario(d: { nome: string; email: string; senha: string; permissoes: string[] }) {
-  return executar((autor, org) => executor().then((ex) => criarUsuario(ex, {
+  return executar(true, (autor, org) => executor().then((ex) => criarUsuario(ex, {
     nome: z.string().max(120).parse(d.nome), email: z.string().max(200).parse(d.email), senha: z.string().max(200).parse(d.senha),
-    permissoes: z.array(permissao).parse(d.permissoes),
-  }, autor, org)));
+    permissoes: permissoes.parse(d.permissoes),
+  }, autor.id, org)));
 }
 export async function acaoRedefinirSenha(usuarioId: string) {
-  return executar((autor) => executor().then((ex) => redefinirSenha(ex, uuid.parse(usuarioId), autor)));
+  return executar(true, (autor) => executor().then((ex) => redefinirSenha(ex, uuid.parse(usuarioId), autor.id)));
 }

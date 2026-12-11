@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { MODELOS_ORGANIZACAO } from "@/lib/auth/permissoes";
 import type { PedidoAcesso } from "@/lib/organizacoes/solicitacoes";
 import { acaoDecidirPedido } from "./acoes";
 
@@ -10,6 +11,7 @@ export function ListaPedidos({ pedidos }: { pedidos: PedidoAcesso[] }) {
   const [pendente, iniciar] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [modelo, setModelo] = useState<Record<string, string>>({});
 
   const decidir = (p: PedidoAcesso, aprovar: boolean) => {
     const pergunta = aprovar
@@ -18,7 +20,7 @@ export function ListaPedidos({ pedidos }: { pedidos: PedidoAcesso[] }) {
     if (!window.confirm(pergunta)) return;
     iniciar(async () => {
       setErro(null); setAviso(null);
-      const r = await acaoDecidirPedido(p.id, aprovar);
+      const r = await acaoDecidirPedido(p.id, aprovar, MODELOS_ORGANIZACAO.find((m) => m.nome === modelo[p.id])?.permissoes ?? []);
       if (!r.ok) return setErro(r.erro);
       setAviso(aprovar ? `Acesso de ${p.nome} aprovado.` : `Pedido de ${p.nome} recusado.`);
       router.refresh();
@@ -55,6 +57,11 @@ export function ListaPedidos({ pedidos }: { pedidos: PedidoAcesso[] }) {
                   <td className="px-3 py-2">{p.organizacao}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-slate-600">{p.criadoEm}</td>
                   <td className="whitespace-nowrap px-3 py-2">
+                    <select aria-label={`Permissões iniciais — ${p.nome}`} value={modelo[p.id] ?? ""} onChange={(e) => setModelo({ ...modelo, [p.id]: e.target.value })}
+                      title="Permissões iniciais na organização" className="mr-1 rounded border border-slate-300 bg-white px-1 py-1 text-xs">
+                      <option value="">Sem permissões</option>
+                      {MODELOS_ORGANIZACAO.map((m) => <option key={m.nome}>{m.nome}</option>)}
+                    </select>
                     <button onClick={() => decidir(p, true)} disabled={pendente} aria-label={`Aprovar ${p.nome}`}
                       className="rounded-md bg-marca-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50">Aprovar</button>{" "}
                     <button onClick={() => decidir(p, false)} disabled={pendente} aria-label={`Recusar ${p.nome}`}

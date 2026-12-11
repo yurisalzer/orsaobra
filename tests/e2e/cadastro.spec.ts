@@ -75,9 +75,8 @@ test("cadastro pela tela de login, confirmação por e-mail e liberação pelo a
   await adm.goto("/usuarios");
   await expect(adm.getByText("1 cadastro aguarda a liberação")).toBeVisible();
   await expect(adm.getByText("CPF 529.982.247-25 · Tel. (21) 98765-4321")).toBeVisible();
-  await adm.getByLabel("Consulta de preços — Maria Souza").check();
-  await expect(adm.getByLabel("Consulta de preços — Maria Souza")).toBeChecked();
-  await adm.getByLabel("Ativo — Maria Souza").check();
+  await adm.getByLabel("Permissões iniciais — Maria Souza").selectOption("Leitor");
+  await adm.getByRole("button", { name: "Liberar Maria Souza" }).click();
   await expect(adm.getByRole("status").filter({ hasText: "liberado" })).toBeVisible();
   await expect(adm.getByText("Acesso liberado — Orçamento de Obras")).toBeVisible(); // caixa de saída
   await ctx.close();
@@ -118,18 +117,44 @@ test("cadastro com o CNPJ de uma organização existente: o gestor dela aprova o
   await expect(page.locator("form").getByRole("alert")).toContainText("aguarda a aprovação do gestor da organização");
   expect(ultimoEmail(GESTOR, "PEDIDO_ACESSO")).toContain("Pedro Lima");
 
-  // a gestora (sem "Usuários e permissões") aprova em "Pedidos de acesso"
+  // a gestora aprova em "Pedidos de acesso", com as permissões iniciais
+
   const ctx = await browser.newContext();
   const g = await ctx.newPage();
   g.on("dialog", (d) => d.accept());
   await tentarEntrar(g, GESTOR, SENHA_ADMIN);
   await expect(g.getByRole("heading", { name: /^Olá, / })).toBeVisible();
-  await expect(g.getByRole("navigation").getByRole("link", { name: "Usuários e Permissões" })).toHaveCount(0);
   await g.getByRole("navigation").getByRole("link", { name: "Pedidos de acesso" }).click();
   await expect(g.getByRole("row", { name: /Pedro Lima.*Prefeitura Municipal de Macaé/ })).toBeVisible();
+  await g.getByLabel("Permissões iniciais — Pedro Lima").selectOption("Leitor");
   await g.getByRole("button", { name: "Aprovar Pedro Lima" }).click();
   await expect(g.getByRole("status").filter({ hasText: "aprovado" })).toBeVisible();
   await expect(g.getByText("Nenhum pedido de acesso aguardando decisão.")).toBeVisible();
+
+  // a gestora administra os membros da organização em "Usuários e Permissões"
+  await g.getByRole("navigation").getByRole("link", { name: "Usuários e Permissões" }).click();
+  await expect(g.getByLabel("Consulta de preços — Pedro Lima")).toBeChecked();
+  await expect(g.getByLabel("Editar orçamentos — Pedro Lima")).not.toBeChecked();
+  await g.getByLabel("Editar orçamentos — Pedro Lima").check();
+  await expect(g.getByText("Salvando…")).toHaveCount(0);
+  await g.reload();
+  await expect(g.getByLabel("Editar orçamentos — Pedro Lima")).toBeChecked();
+  // só o administrador do sistema ativa contas ou marca administradores
+  await expect(g.getByLabel("Ativo — Pedro Lima")).toHaveCount(0);
+  await expect(g.getByLabel("Administrador do sistema — Pedro Lima")).toHaveCount(0);
+  // a gestora não pode sair da função sem passá-la adiante
+  sql(`UPDATE organizacao_membro SET gestor = false WHERE organizacao_id = '${MACAE}' AND usuario_id <> (SELECT id FROM usuario WHERE email = '${GESTOR}')`);
+  await g.getByLabel("Gestor — Gestora Cadastro").click();
+  await expect(g.locator("main").getByRole("alert")).toContainText("ao menos um gestor");
+  await g.reload();
+  await expect(g.getByLabel("Gestor — Gestora Cadastro")).toBeChecked();
+  // passa a função a Pedro e então pode deixá-la
+  await g.getByLabel("Gestor — Pedro Lima").check();
+  await expect(g.getByText("Salvando…")).toHaveCount(0);
+  await g.getByLabel("Gestor — Gestora Cadastro").uncheck();
+  await expect(g.getByText("Salvando…")).toHaveCount(0);
+  await g.reload();
+  await expect(g.getByText(/Esta página é do gestor da organização/)).toBeVisible();
   await ctx.close();
 
   await tentarEntrar(page, PEDRO, SENHA);

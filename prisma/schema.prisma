@@ -110,6 +110,7 @@ model EmailSaida {
 }
 
 /// Permissão individual por recurso (ver src/lib/auth/permissoes.ts).
+/// Só "USUARIOS" (administrador geral). As demais permissões são por organização (OrganizacaoPermissao).
 model UsuarioPermissao {
   usuarioId   String   @map("usuario_id") @db.Uuid
   permissao   String
@@ -1133,6 +1134,20 @@ model SolicitacaoOrganizacao {
 }
 
 /// Usuário membro de uma organização (um usuário pode estar em várias).
+/// Permissão de trabalho de um membro numa organização (etapa 4 do multiorganização).
+model OrganizacaoPermissao {
+  organizacaoId String   @map("organizacao_id") @db.Uuid
+  usuarioId     String   @map("usuario_id") @db.Uuid
+  permissao     String
+  concedidaEm   DateTime @default(now()) @map("concedida_em") @db.Timestamptz
+
+  membro OrganizacaoMembro @relation(fields: [organizacaoId, usuarioId], references: [organizacaoId, usuarioId], onDelete: Cascade, map: "organizacao_permissao_membro_fkey")
+
+  @@id([organizacaoId, usuarioId, permissao])
+  @@index([usuarioId], map: "organizacao_permissao_usuario_idx")
+  @@map("organizacao_permissao")
+}
+
 model OrganizacaoMembro {
   organizacaoId String   @map("organizacao_id") @db.Uuid
   usuarioId     String   @map("usuario_id") @db.Uuid
@@ -1141,6 +1156,8 @@ model OrganizacaoMembro {
 
   organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
   usuario     Usuario     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  permissoes OrganizacaoPermissao[]
 
   @@id([organizacaoId, usuarioId])
   @@index([usuarioId], map: "organizacao_membro_usuario_idx")

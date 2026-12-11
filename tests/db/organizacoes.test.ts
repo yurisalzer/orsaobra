@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { executorPg, type Executor } from "@/lib/banco/executor";
-import { MODELOS } from "@/lib/auth/permissoes";
 import { criarCadastro } from "@/lib/auth/cadastro";
 import { criarUsuario, definirAtivo } from "@/lib/auth/usuarios";
 import { ORGANIZACAO_PADRAO_ID, ORGANIZACAO_PADRAO_NOME } from "@/lib/organizacoes/padrao";
@@ -14,7 +13,7 @@ beforeAll(async () => {
   ex = await executorPg(process.env.DATABASE_URL!);
   await limparBanco();
   admin = (await prisma.usuario.create({ data: { email: "admin@t.com", nome: "Admin", senhaHash: "x", papel: "ADMIN" } })).id;
-  await prisma.usuarioPermissao.createMany({ data: MODELOS[2].permissoes.map((permissao) => ({ usuarioId: admin, permissao })) });
+  await prisma.usuarioPermissao.create({ data: { usuarioId: admin, permissao: "USUARIOS" } });
 });
 afterAll(async () => { await ex.encerrar?.(); await prisma.$disconnect(); });
 

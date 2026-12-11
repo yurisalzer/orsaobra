@@ -19,6 +19,8 @@ export default async function PaginaOrganizacoes() {
         Organizações novas nascem do cadastro com CNPJ: quando você libera o usuário em{" "}
         <Link href="/usuarios" className="text-marca-700 underline">Usuários e permissões</Link>, a organização é criada e ele se torna o gestor.
         Quem se cadastra com o CNPJ de uma organização existente pede acesso a ela, e o gestor aprova em “Pedidos de acesso”.
+        As permissões valem por organização: o gestor marca as dos membros, passa a função de gestor a outro membro e remove membros em
+        “Usuários e permissões”, com a organização escolhida no topo da página. Toda organização mantém ao menos um gestor.
       </p>
       {pedidos.length > 0 && (
         <section aria-label="Pedidos de organização nova" className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm">

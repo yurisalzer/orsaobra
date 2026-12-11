@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { executorPg, type Executor } from "@/lib/banco/executor";
-import { MODELOS } from "@/lib/auth/permissoes";
 import { confirmarEmail, criarCadastro, reenviarConfirmacao } from "@/lib/auth/cadastro";
-import { definirAtivo, listarUsuarios } from "@/lib/auth/usuarios";
+import { definirAtivo, listarAguardando } from "@/lib/auth/usuarios";
 import { conferirSenha } from "@/lib/auth/senha";
 import { limparBanco, prisma } from "./ajuda";
 
@@ -24,7 +23,7 @@ beforeAll(async () => {
   await limparBanco();
   const a = await prisma.usuario.create({ data: { email: "admin@t.com", nome: "Admin", senhaHash: "x", papel: "ADMIN", emailConfirmadoEm: new Date(), aprovadoEm: new Date() } });
   admin = a.id;
-  await prisma.usuarioPermissao.createMany({ data: MODELOS[2].permissoes.map((permissao) => ({ usuarioId: admin, permissao })) });
+  await prisma.usuarioPermissao.create({ data: { usuarioId: admin, permissao: "USUARIOS" } });
 });
 afterAll(async () => { await ex.encerrar?.(); await prisma.$disconnect(); });
 
@@ -91,14 +90,17 @@ describe("autocadastro", () => {
   });
 
   it("o administrador vê o cadastro pendente e, ao ativar, libera o acesso e o usuário é avisado", async () => {
-    const lista = await listarUsuarios(ex);
+    const lista = await listarAguardando(ex);
     const j = lista.find((x) => x.email === "joao@exemplo.com")!;
-    expect(lista[0].aprovado).toBe(false); // pendentes primeiro
-    expect(j).toMatchObject({ cpf: "529.982.247-25", telefone: "(21) 98765-4321", origem: "AUTOCADASTRO", emailConfirmado: true, aprovado: false, ativo: false });
-    await definirAtivo(ex, j.id, true, admin, URL);
+    expect(j).toMatchObject({ cpf: "529.982.247-25", telefone: "(21) 98765-4321", emailConfirmado: true, solicitacao: null });
+    await definirAtivo(ex, j.id, true, admin, URL, ["CONSULTA"]);
+    expect(await listarAguardando(ex)).not.toContainEqual(expect.objectContaining({ id: j.id }));
     const u = await prisma.usuario.findUniqueOrThrow({ where: { id: j.id } });
     expect(u.ativo).toBe(true);
     expect(u.aprovadoEm).not.toBeNull();
+    // permissões iniciais no espaço individual criado na liberação
+    const m = await prisma.organizacaoMembro.findFirstOrThrow({ where: { usuarioId: j.id }, include: { permissoes: true } });
+    expect(m.permissoes.map((p) => p.permissao)).toEqual(["CONSULTA"]);
     expect(await prisma.emailSaida.count({ where: { usuarioId: j.id, motivo: "ACESSO_LIBERADO" } })).toBe(1);
     expect(await prisma.auditoria.count({ where: { acao: "ACESSO_LIBERADO", entidadeId: j.id } })).toBe(1);
     // desativar e reativar não manda outro aviso de liberação

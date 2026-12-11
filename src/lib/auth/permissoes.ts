@@ -1,6 +1,10 @@
 /**
- * Permissões por recurso (marcadas individualmente para cada usuário na
- * área "Usuários"). Usável no servidor e no navegador.
+ * Permissões por recurso. Usável no servidor e no navegador.
+ *
+ * Desde a etapa 4 do multiorganização, as permissões de trabalho valem por
+ * organização (marcadas pelo gestor ou pelo administrador geral para cada
+ * membro). "Usuários e permissões" é a única global: marca o administrador
+ * geral, que tem todas as permissões em todas as organizações.
  */
 export const PERMISSOES = [
   { codigo: "CONSULTA", nome: "Consulta de preços", descricao: "Consultar insumos, composições, preços e histórico." },
@@ -13,7 +17,7 @@ export const PERMISSOES = [
   { codigo: "IMPORTACAO", nome: "Importação de bases", descricao: "Exclusiva do administrador (acompanha \"Usuários e permissões\"): importar, validar e publicar bases (SINAPI, EMOP, SICRO, SCO, SICOR-MG, URBEL-BH, SUDECAP-BH, SIURB-SP, DER-ES) e conferir bases não publicadas." },
   { codigo: "MEDICOES_VER", nome: "Ver contratos e medições", descricao: "Abrir contratos, planilhas contratuais e medições." },
   { codigo: "MEDICOES_EDITAR", nome: "Editar contratos e medições", descricao: "Cadastrar contratos, montar e confirmar a planilha contratual e lançar medições." },
-  { codigo: "USUARIOS", nome: "Usuários e permissões", descricao: "Cadastrar usuários, ativar/desativar e alterar permissões (administrador)." },
+  { codigo: "USUARIOS", nome: "Usuários e permissões", descricao: "Administrador geral do sistema: todas as permissões em todas as organizações; cria e libera usuários, importa bases e troca gestores." },
 ] as const;
 
 export type Permissao = (typeof PERMISSOES)[number]["codigo"];
@@ -53,3 +57,21 @@ export const MODELOS: { nome: string; permissoes: Permissao[] }[] = [
 
 export const rotuloPerfil = (p: readonly string[]) =>
   p.includes("USUARIOS") ? "Administrador" : p.includes("ORCAMENTOS_EDITAR") ? "Orçamentista" : p.length ? "Leitor" : "Sem acesso";
+
+/** Permissões globais (do administrador geral); as demais valem por organização. */
+export const PERMISSOES_GLOBAIS: readonly Permissao[] = ["USUARIOS", "IMPORTACAO"];
+
+/** Permissões marcadas por organização (pelo gestor ou pelo administrador geral). */
+export const PERMISSOES_ORGANIZACAO = PERMISSOES.filter((p) => !PERMISSOES_GLOBAIS.includes(p.codigo));
+export const CODIGOS_ORGANIZACAO = PERMISSOES_ORGANIZACAO.map((p) => p.codigo) as Permissao[];
+
+/** Ajusta às dependências e deixa só as permissões por organização. */
+export const completarPermissoesOrganizacao = (lista: Iterable<string>): Permissao[] =>
+  completarPermissoes(lista).filter((p) => CODIGOS_ORGANIZACAO.includes(p));
+
+/** Modelos de permissões numa organização. */
+export const MODELOS_ORGANIZACAO: { nome: string; permissoes: Permissao[] }[] = [
+  { nome: "Leitor", permissoes: MODELOS[0].permissoes },
+  { nome: "Orçamentista", permissoes: MODELOS[1].permissoes },
+  { nome: "Completo", permissoes: [...CODIGOS_ORGANIZACAO] },
+];

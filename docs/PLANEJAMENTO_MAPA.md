@@ -315,7 +315,7 @@ mexe no banco de produção é feito um backup novo (`docs/BACKUP.md`).
 | **1. Fundação** | Tabelas de organização e de membros (com a marca de gestor); dono (`organizacao_id`) em obras, empresas, itens próprios, BDIs e cabeçalhos; Prefeitura Municipal de Macaé criada com todos os dados e usuários atuais; tela "Organizações" para o administrador | Concluída (10/12/2026) |
 | **2. Isolamento** | Filtro por organização em todas as consultas do servidor; escolha da organização ativa por quem participa de mais de uma; testes que tentam ler dados de outra organização | Concluída (10/12/2026) |
 | **3. Cadastro com CNPJ** | Campo CNPJ no cadastro; pedido de organização nova (liberado pelo administrador); pedido de acesso a organização existente (aprovado pelo gestor); usuário individual | Concluída (10/12/2026) |
-| 4. Gestores e permissões | Permissões por organização; gestor administra os usuários da sua organização; troca de gestor; bloqueio da retirada do último gestor | — |
+| 4. Gestores e permissões | Permissões por organização; gestor administra os usuários da sua organização; troca de gestor; bloqueio da retirada do último gestor | Concluída (11/12/2026) |
 
 **Regras da etapa 1** (fundação):
 
@@ -359,8 +359,9 @@ mexe no banco de produção é feito um backup novo (`docs/BACKUP.md`).
   inteiro (índice da tabela de itens). Se outra organização já usa o código,
   a mensagem diz apenas que o código "não está disponível", sem revelar o
   item. Tornar o código único por organização fica para quando for preciso.
-- **Ainda globais até a etapa 4:** as permissões e a tela de usuários (o
-  administrador geral é quem tem "Usuários e permissões").
+- ~~**Ainda globais até a etapa 4:** as permissões e a tela de usuários (o
+  administrador geral é quem tem "Usuários e permissões").~~ Por organização
+  desde a etapa 4.
 
 **Como ficou a etapa 3** (cadastro com CNPJ):
 
@@ -388,6 +389,35 @@ mexe no banco de produção é feito um backup novo (`docs/BACKUP.md`).
   "Organizações" nem no seletor do administrador geral.
 - **Usuário criado pelo administrador** entra na organização ativa de quem o
   cria.
-- **Permissões continuam globais até a etapa 4.** O usuário aprovado pelo
+- ~~**Permissões continuam globais até a etapa 4.** O usuário aprovado pelo
   gestor entra sem permissões; o administrador geral é avisado por e-mail e
-  as define em "Usuários e permissões".
+  as define em "Usuários e permissões".~~ Mudou na etapa 4 (abaixo).
+
+**Como ficou a etapa 4** (gestores e permissões):
+
+- **Permissões por organização.** As permissões de uso (consulta, orçamentos,
+  relatórios, composições, BDI, cabeçalhos, medições) passam a valer por
+  organização: a mesma pessoa pode ser "Orçamentista" numa e só "Leitor" em
+  outra. Vale a organização escolhida no topo da página. A migração copiou as
+  permissões de cada usuário para a organização de que ele já era membro, sem
+  mudar o acesso de ninguém.
+- **Administrador do sistema.** "Usuários e permissões" deixou de ser uma
+  caixa entre as outras: virou a marca "Administrador do sistema", que dá todas
+  as permissões em todas as organizações, a importação de bases, a tela
+  "Organizações" e a liberação de cadastros. Só um administrador marca ou
+  retira outro, e ninguém retira a marca de si mesmo.
+- **Gestor administra a sua organização.** O gestor vê "Usuários e
+  Permissões" com os membros da organização ativa: marca e desmarca as
+  permissões, aplica modelos (Leitor, Orçamentista, Completo), passa a função
+  de gestor a outro membro e remove membros. Ativar ou desativar contas,
+  redefinir senha e criar usuários continuam com o administrador do sistema.
+  Espaços individuais não têm gestão de membros.
+- **Último gestor.** O sistema recusa retirar a função ou remover o último
+  gestor de uma organização; a mensagem pede para passar a função antes. Só
+  o administrador do sistema pode deixar uma organização sem gestor.
+- **Permissões iniciais.** Ao aprovar um pedido de acesso ("Pedidos de
+  acesso") ou liberar um cadastro, quem decide escolhe as permissões iniciais
+  (nenhuma ou um modelo). O administrador não recebe mais o e-mail para
+  definir as permissões de quem o gestor aprovou.
+- Toda mudança (permissão, gestor, remoção, administrador) fica registrada
+  na auditoria.

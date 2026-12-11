@@ -42,8 +42,10 @@ const planilha = {
 
 async function usuario(nome: string, org: string, permissoes: Permissao[]) {
   const x = await prisma.usuario.create({ data: { email: `${nome}@iso.t`, nome, senhaHash: "x", emailConfirmadoEm: new Date() } });
-  await prisma.usuarioPermissao.createMany({ data: permissoes.map((permissao) => ({ usuarioId: x.id, permissao })) });
   await prisma.organizacaoMembro.create({ data: { organizacaoId: org, usuarioId: x.id } });
+  // "Usuários e permissões" é global (administrador geral); as demais, por organização
+  if (permissoes.includes("USUARIOS")) await prisma.usuarioPermissao.create({ data: { usuarioId: x.id, permissao: "USUARIOS" } });
+  await prisma.organizacaoPermissao.createMany({ data: permissoes.filter((p) => p !== "USUARIOS" && p !== "IMPORTACAO").map((permissao) => ({ organizacaoId: org, usuarioId: x.id, permissao })) });
   return { id: x.id, permissoes, organizacaoId: org };
 }
 

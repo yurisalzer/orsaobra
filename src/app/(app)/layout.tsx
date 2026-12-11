@@ -1,4 +1,4 @@
-import { exigirUsuario, temPermissao, type Permissao } from "@/lib/auth/sessao";
+import { exigirUsuario, gereOrganizacaoAtiva, temPermissao, type Permissao, type UsuarioSessao } from "@/lib/auth/sessao";
 import { rotuloPerfil } from "@/lib/auth/permissoes";
 import { executor } from "@/lib/banco/servidor";
 import { TemaSeletor } from "../TemaSeletor";
@@ -9,7 +9,7 @@ import { SeletorOrganizacao } from "./SeletorOrganizacao";
 type Item = ItemMenu & { permissao?: Permissao; semPermissao?: "ocultar" | "desabilitar"; /** condição extra para aparecer */ se?: boolean };
 
 /** Estrutura do menu; cada item aparece só para quem tem a permissão (ou desabilitado, se assim marcado), e o grupo some se ficar vazio. */
-function montarMenu(u: { permissoes: readonly Permissao[]; organizacoes: { gestor: boolean; individual: boolean }[] }): GrupoMenu[] {
+function montarMenu(u: UsuarioSessao): GrupoMenu[] {
   const pode = (i: Item) => i.se !== false && (!i.permissao || temPermissao(u, i.permissao));
   const gestor = u.organizacoes.some((o) => o.gestor && !o.individual);
   const grupo = (rotulo: string, itens: Item[], extra: Partial<GrupoMenu> = {}): GrupoMenu[] => {
@@ -30,7 +30,7 @@ function montarMenu(u: { permissoes: readonly Permissao[]; organizacoes: { gesto
     ...grupo("Cadastros", [
       { href: "/empresas", rotulo: "Empresas", permissao: "MEDICOES_VER" },
       { href: "/cabecalhos", rotulo: "Cabeçalhos", permissao: "CABECALHOS" },
-      { href: "/usuarios", rotulo: "Usuários e Permissões", permissao: "USUARIOS" },
+      { href: "/usuarios", rotulo: "Usuários e Permissões", se: gereOrganizacaoAtiva(u) },
       { href: "/pedidos", rotulo: "Pedidos de acesso", se: gestor || temPermissao(u, "USUARIOS") },
       { href: "/organizacoes", rotulo: "Organizações", permissao: "USUARIOS" },
       { href: "/setores", rotulo: "Setores", permissao: "USUARIOS", emBreve: true },

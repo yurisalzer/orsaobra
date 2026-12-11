@@ -28,7 +28,8 @@ test("administrador cadastra usuário e libera ou bloqueia recursos pelas caixas
   await page.getByRole("link", { name: "Usuários e Permissões" }).click();
   await expect(page.getByRole("heading", { name: "Usuários e permissões" })).toBeVisible();
   // a própria permissão de administrador não pode ser retirada
-  await expect(page.getByLabel("Usuários e permissões — Admin Usuários")).toBeDisabled();
+  await expect(page.getByLabel("Administrador do sistema — Admin Usuários")).toBeDisabled();
+  await expect(page.getByLabel("Administrador do sistema — Admin Usuários")).toBeChecked();
   await expect(page.getByLabel("Ativo — Admin Usuários")).toBeDisabled();
 
   await page.getByRole("button", { name: "Novo usuário" }).click();
@@ -39,8 +40,10 @@ test("administrador cadastra usuário e libera ou bloqueia recursos pelas caixas
   await page.getByRole("button", { name: "Criar usuário" }).click();
   await expect(page.getByLabel("Consulta de preços — Leitor Teste")).toBeChecked();
   await expect(page.getByLabel("Editar orçamentos — Leitor Teste")).not.toBeChecked();
-  await expect(page.getByLabel("Importação de bases — Leitor Teste")).not.toBeChecked();
-  await expect(page.getByLabel("Importação de bases — Leitor Teste")).toBeDisabled(); // exclusiva do administrador
+  // importação de bases não é permissão de organização: é exclusiva do administrador do sistema
+  await expect(page.getByLabel("Importação de bases — Leitor Teste")).toHaveCount(0);
+  await expect(page.getByLabel("Administrador do sistema — Leitor Teste")).not.toBeChecked();
+  await expect(page.getByLabel("Gestor — Leitor Teste")).not.toBeChecked();
 
   // o leitor entra: menu e páginas restritos
   const ctx = await browser.newContext();
@@ -62,7 +65,7 @@ test("administrador cadastra usuário e libera ou bloqueia recursos pelas caixas
   await expect(leitor.getByRole("heading", { name: "Acesso não liberado" })).toBeVisible();
   await expect(leitor.getByText("“Editar orçamentos”")).toBeVisible();
   await leitor.goto("/usuarios");
-  await expect(leitor.getByRole("heading", { name: "Acesso não liberado" })).toBeVisible();
+  await expect(leitor.getByText("Esta página é do gestor da organização e do administrador do sistema.")).toBeVisible();
 
   // o administrador marca "Editar orçamentos" e desmarca "Consulta de preços"
   await page.getByLabel("Editar orçamentos — Leitor Teste").check();

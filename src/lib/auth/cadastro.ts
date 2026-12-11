@@ -174,7 +174,7 @@ export async function confirmarEmail(ex: Executor, token: string, urlBase: strin
         ? `Um novo usuário confirmou o e-mail e pede acesso à organização “${s!.organizacaoNome}”, da qual você é gestor(a).\n\n${dados}\n\n` +
           `Para aprovar ou recusar, abra "Pedidos de acesso":\n${urlBase}/pedidos`
         : `Um novo usuário confirmou o e-mail e aguarda a liberação do acesso.\n\n${dados}\n${pedido}\n\n` +
-          `Para liberar, abra "Usuários e permissões", marque "Ativo" e as permissões desejadas:\n${urlBase}/usuarios`,
+          `Para liberar, abra "Usuários e permissões", escolha as permissões iniciais e clique em "Liberar":\n${urlBase}/usuarios`,
     });
   }
   return { ok: true, nome: c.nome, jaConfirmado: false };

@@ -15,6 +15,7 @@ import { comandoAuditoria } from "../auditoria";
 import { formatarCpf } from "../auth/cadastro";
 import { enviarEmail } from "../email/enviar";
 import { formatarCnpj, normalizarCnpj } from "../empresas/servico";
+import { completarPermissoesOrganizacao, type Permissao } from "../auth/permissoes";
 
 export class ErroSolicitacao extends Error {}
 
@@ -101,7 +102,7 @@ const decidir = (id: string, situacao: "APROVADA" | "RECUSADA", autorId: string,
  */
 export async function comandosLiberacao(
   ex: Executor, usuario: { id: string; nome: string }, autorId: string,
-): Promise<{ comandos: Comando[]; descricao: string }> {
+): Promise<{ comandos: Comando[]; descricao: string; organizacaoId: string }> {
   const s = await solicitacaoPendente(ex, usuario.id);
   if (!s) {
     const id = crypto.randomUUID();
@@ -112,6 +113,7 @@ export async function comandosLiberacao(
         comandoAuditoria({ usuarioId: autorId, acao: "ESPACO_INDIVIDUAL_CRIADO", entidade: "organizacao", entidadeId: id, depois: { usuarioId: usuario.id } }),
       ],
       descricao: "Você usará o sistema como usuário individual, num espaço só seu.",
+      organizacaoId: id,
     };
   }
   // organização que já existe: a do pedido de acesso, ou uma que passou a usar o CNPJ depois do pedido
@@ -126,6 +128,7 @@ export async function comandosLiberacao(
         comandoAuditoria({ usuarioId: autorId, acao: "ACESSO_ORGANIZACAO_APROVADO", entidade: "organizacao", entidadeId: existente.id, depois: { usuarioId: usuario.id, solicitacaoId: s.id } }),
       ],
       descricao: `Você foi incluído(a) na organização “${existente.nome}”.`,
+      organizacaoId: existente.id,
     };
   }
   const id = crypto.randomUUID();
@@ -142,6 +145,7 @@ export async function comandosLiberacao(
       comandoAuditoria({ usuarioId: autorId, acao: "ORGANIZACAO_CRIADA", entidade: "organizacao", entidadeId: id, depois: { nome: s.nome, cnpj: s.cnpj, gestor: usuario.id, solicitacaoId: s.id } }),
     ],
     descricao: `A organização “${s.nome}” (CNPJ ${formatarCnpj(s.cnpj)}) foi criada, e você é o(a) gestor(a) dela.`,
+    organizacaoId: id,
   };
 }
 
@@ -204,11 +208,12 @@ export async function ehGestor(ex: Executor, usuarioId: string): Promise<boolean
 /**
  * Aprova ou recusa um pedido de acesso. Só o gestor da organização do pedido
  * ou o administrador geral decide. Aprovar libera o usuário (ativo) e o inclui
- * na organização, sem permissões: até a etapa 4, quem as define é o
- * administrador geral, que é avisado por e-mail.
+ * na organização com as permissões iniciais escolhidas (que o gestor pode
+ * ajustar depois em "Usuários e permissões").
  */
 export async function decidirPedidoAcesso(
   ex: Executor, pedidoId: string, aprovar: boolean, autor: { id: string; administrador: boolean }, urlBase?: string,
+  permissoesIniciais: Permissao[] = [],
 ): Promise<void> {
   const [p] = await ex.consulta<{ usuario_id: string; organizacao_id: string; organizacao: string; nome: string; email: string; email_confirmado: boolean; gestor: boolean }>(
     `SELECT s.usuario_id, s.organizacao_id, o.nome AS organizacao, u.nome, u.email, u.email_confirmado_em IS NOT NULL AS email_confirmado,
@@ -234,30 +239,22 @@ export async function decidirPedidoAcesso(
     });
     return;
   }
+  const iniciais = completarPermissoesOrganizacao(permissoesIniciais);
   await ex.transacao([
     { sql: `UPDATE usuario SET ativo = true, aprovado_em = coalesce(aprovado_em, now()), atualizado_em = now() WHERE id = $1`, params: [p.usuario_id] },
     membro(p.organizacao_id, p.usuario_id, false),
+    { sql: `INSERT INTO organizacao_permissao (organizacao_id, usuario_id, permissao) SELECT $1, $2, unnest($3::text[]) ON CONFLICT DO NOTHING`, params: [p.organizacao_id, p.usuario_id, iniciais] },
     decidir(pedidoId, "APROVADA", autor.id),
     auditoria,
+    comandoAuditoria({ usuarioId: autor.id, acao: "PERMISSOES_ALTERADAS", entidade: "usuario", entidadeId: p.usuario_id, depois: { organizacaoId: p.organizacao_id, permissoes: iniciais } }),
   ]);
   await enviarEmail(ex, {
     para: p.email, motivo: "ACESSO_LIBERADO", usuarioId: p.usuario_id,
     assunto: "Acesso liberado — Orçamento de Obras",
     texto: `Olá, ${p.nome}.\n\nO seu acesso à organização “${p.organizacao}” no sistema Orçamento de Obras foi aprovado.` +
       (urlBase ? ` Entre com o seu e-mail e a senha cadastrada: ${urlBase}/login` : " Entre com o seu e-mail e a senha cadastrada.") +
-      `\n\nAs funcionalidades que você poderá usar serão definidas pelo administrador do sistema.`,
+      (iniciais.length ? "" : `\n\nAs funcionalidades que você poderá usar serão definidas pelo gestor da organização.`),
   });
-  const admins = await ex.consulta<{ id: string; email: string }>(
-    `SELECT u.id, u.email FROM usuario u JOIN usuario_permissao p ON p.usuario_id = u.id AND p.permissao = 'USUARIOS' WHERE u.ativo AND u.id <> $1`, [autor.id],
-  );
-  for (const a of admins) {
-    await enviarEmail(ex, {
-      para: a.email, motivo: "ACESSO_APROVADO_GESTOR", usuarioId: a.id,
-      assunto: `Acesso aprovado pelo gestor: ${p.nome}`,
-      texto: `O acesso de ${p.nome} (${p.email}) à organização “${p.organizacao}” foi aprovado.\n\n` +
-        `Defina as permissões do usuário em "Usuários e permissões"${urlBase ? `: ${urlBase}/usuarios` : "."}`,
-    });
-  }
 }
 
 /** Pedidos de organização nova ainda pendentes (para a tela "Organizações"). */
