@@ -1,0 +1,125 @@
+# Teste de restauração de um backup do Google Drive num banco VAZIO e
+# descartável (serviço postgres:18 do próprio job), nunca na produção.
+# Roda só à mão e no ambiente protegido "restauracao", que guarda a chave
+# privada do age e pede a sua aprovação a cada execução (ver docs/BACKUP.md).
+name: Teste de restauração do backup
+
+on:
+  workflow_dispatch:
+    inputs:
+      pasta:
+        description: Pasta do backup no Drive
+        type: choice
+        options: [diario, semanal, mensal]
+        default: diario
+      arquivo:
+        description: "Nome do backup (ex.: orsaobra-2026-12-11T0617Z.dump.age); vazio = o mais recente"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  restaurar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: restauracao
+    services:
+      restauracao:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: descartavel
+          POSTGRES_DB: restauracao
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      SUBPASTA: ${{ inputs.pasta }}
+      ARQUIVO: ${{ inputs.arquivo }}
+      RCLONE_CONFIG_GDRIVE_TYPE: drive
+      RCLONE_CONFIG_GDRIVE_SCOPE: drive.file
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Confere a configuração
+        id: config
+        env:
+          BACKUP_AGE_PRIVATE_KEY: ${{ secrets.BACKUP_AGE_PRIVATE_KEY }}
+          RCLONE_DRIVE_TOKEN: ${{ secrets.RCLONE_DRIVE_TOKEN }}
+          BACKUP_DRIVE_FOLDER_ID: ${{ secrets.BACKUP_DRIVE_FOLDER_ID }}
+        run: |
+          [ -n "$BACKUP_AGE_PRIVATE_KEY" ] || { echo "::error::Falta o segredo BACKUP_AGE_PRIVATE_KEY no ambiente \"restauracao\" (ver docs/BACKUP.md)"; exit 1; }
+          [ -n "$RCLONE_DRIVE_TOKEN" ] && [ -n "$BACKUP_DRIVE_FOLDER_ID" ] || { echo "::error::Faltam os segredos do Google Drive"; exit 1; }
+          case "$SUBPASTA" in diario|semanal|mensal) ;; *) echo "::error::pasta inválida"; exit 1 ;; esac
+          if [ -n "$ARQUIVO" ] && ! [[ "$ARQUIVO" =~ ^orsaobra-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}Z\.dump\.age$ ]]; then
+            echo "::error::Nome de arquivo fora do padrão orsaobra-AAAA-MM-DDTHHMMZ.dump.age"; exit 1
+          fi
+          echo "PASTA=$RUNNER_TEMP/restauracao" >> "$GITHUB_ENV"
+
+      - name: Instala pg_restore 18, age e rclone
+        id: ferramentas
+        run: scripts/backup-auto/instalar-ferramentas.sh
+
+      - name: Baixa o backup do Drive e confere o SHA-256
+        id: baixar
+        env:
+          RCLONE_CONFIG_GDRIVE_CLIENT_ID: ${{ secrets.RCLONE_DRIVE_CLIENT_ID }}
+          RCLONE_CONFIG_GDRIVE_CLIENT_SECRET: ${{ secrets.RCLONE_DRIVE_CLIENT_SECRET }}
+          RCLONE_CONFIG_GDRIVE_TOKEN: ${{ secrets.RCLONE_DRIVE_TOKEN }}
+          RCLONE_CONFIG_GDRIVE_ROOT_FOLDER_ID: ${{ secrets.BACKUP_DRIVE_FOLDER_ID }}
+        run: |
+          source scripts/backup-auto/comum.sh
+          mkdir -p "$PASTA"
+          if [ -z "$ARQUIVO" ]; then
+            lista=$(rclone --config "" lsf --files-only "gdrive:$SUBPASTA/" 2>&1) || falha "não listou $SUBPASTA/: $(echo "$lista" | filtrar)"
+            ARQUIVO=$(printf '%s\n' "$lista" | grep -E "$PADRAO_BACKUP" | sort -r | head -1)
+            [ -n "$ARQUIVO" ] || falha "nenhum backup em $SUBPASTA/"
+          fi
+          base=${ARQUIVO%.dump.age}
+          for f in "$ARQUIVO" "$ARQUIVO.sha256" "$base.contagens.txt"; do
+            executar rclone --config "" --retries 5 --stats 0 copyto "gdrive:$SUBPASTA/$f" "$PASTA/$f" || falha "não baixou $f"
+          done
+          (cd "$PASTA" && sha256sum --check --strict "$ARQUIVO.sha256") || falha "o SHA-256 não confere"
+          echo "BASE=$base" >> "$GITHUB_ENV"
+          log "baixado e conferido: $SUBPASTA/$ARQUIVO"
+
+      - name: Descriptografa (age)
+        id: descriptografar
+        env:
+          BACKUP_AGE_PRIVATE_KEY: ${{ secrets.BACKUP_AGE_PRIVATE_KEY }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          chave="$RUNNER_TEMP/chave-age.txt"
+          printf '%s\n' "$BACKUP_AGE_PRIVATE_KEY" > "$chave"
+          age -d -i "$chave" -o "$PASTA/$BASE.dump" "$PASTA/$BASE.dump.age"
+          rm -f "$chave"
+
+      - name: Restaura no banco vazio e confere
+        id: restaurar
+        env:
+          DESTINO_URL: postgresql://postgres:descartavel@localhost:55432/restauracao
+        run: scripts/backup-auto/restaurar-e-conferir.sh "$PASTA/$BASE.dump" "$PASTA/$BASE.contagens.txt"
+
+      - name: Resumo
+        run: |
+          source scripts/backup-auto/comum.sh
+          echo "### Restauração de $SUBPASTA/$BASE.dump.age conferida: $(resumo_contagens "$PASTA/$BASE.contagens.txt")" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Avisa a falha por e-mail
+        if: failure()
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          BACKUP_EMAIL_ALERTA: ${{ secrets.BACKUP_EMAIL_ALERTA }}
+          BACKUP_EMAIL_REMETENTE: ${{ secrets.BACKUP_EMAIL_REMETENTE }}
+        run: |
+          scripts/backup-auto/avisar-falha.sh "FALHA no teste de restauração do backup — Orçamento de Obras" \
+            "O teste de restauração do backup ($SUBPASTA) falhou. Confira o backup mais recente antes de depender dele."
+
+      - name: Limpa os arquivos e a chave do runner
+        if: always()
+        run: rm -rf "$PASTA" "$RUNNER_TEMP/chave-age.txt"

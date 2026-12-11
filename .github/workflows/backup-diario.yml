@@ -1,0 +1,132 @@
+# Backup automático diário do banco de produção (Neon) para o Google Drive.
+# Passo a passo da configuração e da restauração: docs/BACKUP.md.
+#
+# O repositório é público e os logs deste workflow também: os scripts só
+# imprimem totais, nunca URL, token, chave, e-mail ou nome de tabela.
+name: Backup diário do banco
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # 03:17 em Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-diario
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      # Banco vazio e descartável para o teste de restauração (nunca a produção)
+      restauracao:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: descartavel
+          POSTGRES_DB: restauracao
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Confere a configuração
+        id: config
+        env:
+          NEON_BACKUP_URL: ${{ secrets.NEON_BACKUP_URL }}
+          BACKUP_AGE_PUBLIC_KEY: ${{ secrets.BACKUP_AGE_PUBLIC_KEY }}
+          RCLONE_DRIVE_CLIENT_ID: ${{ secrets.RCLONE_DRIVE_CLIENT_ID }}
+          RCLONE_DRIVE_CLIENT_SECRET: ${{ secrets.RCLONE_DRIVE_CLIENT_SECRET }}
+          RCLONE_DRIVE_TOKEN: ${{ secrets.RCLONE_DRIVE_TOKEN }}
+          BACKUP_DRIVE_FOLDER_ID: ${{ secrets.BACKUP_DRIVE_FOLDER_ID }}
+        run: |
+          faltam=""
+          for v in NEON_BACKUP_URL BACKUP_AGE_PUBLIC_KEY RCLONE_DRIVE_CLIENT_ID RCLONE_DRIVE_CLIENT_SECRET RCLONE_DRIVE_TOKEN BACKUP_DRIVE_FOLDER_ID; do
+            [ -n "${!v}" ] || faltam="$faltam $v"
+          done
+          [ -z "$faltam" ] || { echo "::error::Segredos não configurados:$faltam (ver docs/BACKUP.md)"; exit 1; }
+          [[ "$BACKUP_AGE_PUBLIC_KEY" =~ ^age1[0-9a-z]{58}$ ]] || { echo "::error::BACKUP_AGE_PUBLIC_KEY não é uma chave pública do age (age1…)"; exit 1; }
+          # o host do banco também não aparece nos logs
+          host=$(echo "$NEON_BACKUP_URL" | sed -E 's#^[a-z]+://[^@]*@([^:/?]+).*#\1#')
+          echo "::add-mask::$host"
+          echo "NOME=orsaobra-$(date -u +%Y-%m-%dT%H%MZ)" >> "$GITHUB_ENV"
+          echo "PASTA=$RUNNER_TEMP/backup" >> "$GITHUB_ENV"
+          echo "configuração completa"
+
+      - name: Instala pg_dump 18, age e rclone
+        id: ferramentas
+        run: scripts/backup-auto/instalar-ferramentas.sh
+
+      - name: Exporta o banco (pg_dump)
+        id: exportar
+        env:
+          NEON_BACKUP_URL: ${{ secrets.NEON_BACKUP_URL }}
+        run: scripts/backup-auto/exportar.sh "$PASTA" "$NOME"
+
+      - name: Teste de restauração num banco vazio
+        id: restaurar
+        env:
+          DESTINO_URL: postgresql://postgres:descartavel@localhost:55432/restauracao
+        run: scripts/backup-auto/restaurar-e-conferir.sh "$PASTA/$NOME.dump" "$PASTA/$NOME.contagens.txt"
+
+      - name: Criptografa (age)
+        id: criptografar
+        env:
+          BACKUP_AGE_PUBLIC_KEY: ${{ secrets.BACKUP_AGE_PUBLIC_KEY }}
+        run: |
+          set -Eeuo pipefail
+          cd "$PASTA"
+          age -r "$BACKUP_AGE_PUBLIC_KEY" -o "$NOME.dump.age" "$NOME.dump"
+          sha256sum "$NOME.dump.age" > "$NOME.dump.age.sha256"
+          rm -f "$NOME.dump" # a cópia sem criptografia não sai do runner
+          ls -l --human-readable "$NOME".*
+
+      - name: Envia ao Google Drive e aplica a retenção (7/4/12)
+        id: enviar
+        env:
+          RCLONE_CONFIG_GDRIVE_TYPE: drive
+          RCLONE_CONFIG_GDRIVE_SCOPE: drive.file
+          RCLONE_CONFIG_GDRIVE_CLIENT_ID: ${{ secrets.RCLONE_DRIVE_CLIENT_ID }}
+          RCLONE_CONFIG_GDRIVE_CLIENT_SECRET: ${{ secrets.RCLONE_DRIVE_CLIENT_SECRET }}
+          RCLONE_CONFIG_GDRIVE_TOKEN: ${{ secrets.RCLONE_DRIVE_TOKEN }}
+          RCLONE_CONFIG_GDRIVE_ROOT_FOLDER_ID: ${{ secrets.BACKUP_DRIVE_FOLDER_ID }}
+        run: scripts/backup-auto/enviar-e-rotacionar.sh "$PASTA" "$NOME"
+
+      - name: Resumo
+        run: |
+          source scripts/backup-auto/comum.sh
+          {
+            echo "### Backup $NOME"
+            echo "- Arquivo: \`$NOME.dump.age\` ($(du -h "$PASTA/$NOME.dump.age" | cut -f1)), criptografado com age"
+            echo "- Conferido por restauração num banco vazio: $(resumo_contagens "$PASTA/$NOME.contagens.txt")"
+            echo "- Enviado ao Google Drive (diario/), com retenção de 7 diários, 4 semanais e 12 mensais"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Avisa a falha por e-mail
+        if: failure()
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          BACKUP_EMAIL_ALERTA: ${{ secrets.BACKUP_EMAIL_ALERTA }}
+          BACKUP_EMAIL_REMETENTE: ${{ secrets.BACKUP_EMAIL_REMETENTE }}
+          ETAPA: >-
+            ${{ steps.config.outcome == 'failure' && 'configuração (segredos)'
+            || steps.ferramentas.outcome == 'failure' && 'instalação das ferramentas'
+            || steps.exportar.outcome == 'failure' && 'exportação do banco (pg_dump)'
+            || steps.restaurar.outcome == 'failure' && 'teste de restauração'
+            || steps.criptografar.outcome == 'failure' && 'criptografia'
+            || steps.enviar.outcome == 'failure' && 'envio ao Google Drive ou retenção'
+            || 'outra etapa' }}
+        run: |
+          scripts/backup-auto/avisar-falha.sh "FALHA no backup diário do banco — Orçamento de Obras" \
+            "O backup diário de $(date -u +%d/%m/%Y) falhou na etapa: $ETAPA. O backup deste dia não deve ser considerado válido. A retenção só apaga backups antigos depois que o novo é enviado e conferido."
+
+      - name: Limpa os arquivos do runner
+        if: always()
+        run: rm -rf "$PASTA"
