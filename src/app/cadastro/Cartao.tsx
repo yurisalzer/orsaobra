@@ -10,6 +10,8 @@ export function Cartao({ titulo, children, largo }: { titulo: string; children: 
         {children}
         <p className="mt-6 border-t border-slate-100 pt-4 text-center text-sm text-slate-600">
           <Link href="/login" className="font-medium text-marca-700 underline">Voltar ao login</Link>
+          <span className="mx-2 text-slate-300" aria-hidden="true">·</span>
+          <Link href="/privacidade" className="text-marca-700 underline">Política de Privacidade</Link>
         </p>
       </div>
     </main>

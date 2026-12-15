@@ -16,6 +16,17 @@ test("sem sessão, redireciona para o login", async ({ page }) => {
   await expect(page).toHaveURL(/\/login$/);
 });
 
+test("política de privacidade é pública e tem link no login e no cadastro", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("link", { name: "Política de Privacidade" }).click();
+  await expect(page).toHaveURL(/\/privacidade$/);
+  await expect(page.getByRole("heading", { name: "Política de Privacidade" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Seus direitos (LGPD)" })).toBeVisible();
+  await expect(page.locator("main a[href^='mailto:']")).toHaveCount(1);
+  await page.goto("/cadastro");
+  await expect(page.getByRole("link", { name: "Política de Privacidade" })).toHaveAttribute("href", "/privacidade");
+});
+
 test("cookie forjado não dá acesso", async ({ page, context }) => {
   await context.addCookies([{ name: "sessao", value: "forjado", url: "http://localhost:3100" }]);
   await page.goto("/");

@@ -71,6 +71,7 @@ export default function PaginaLogin() {
             Ainda não tem acesso? <Link href="/cadastro" className="login-link font-semibold underline">Criar conta</Link>
           </p>
           <p className="mt-14 text-center text-xs login-suave">Desenvolvido por: Yuri Salzer · © 2026 - Todos os direitos reservados.</p>
+          <p className="mt-2 text-center text-xs login-suave"><Link href="/privacidade" className="login-link underline">Política de Privacidade</Link></p>
         </div>
       </section>
     </main>
