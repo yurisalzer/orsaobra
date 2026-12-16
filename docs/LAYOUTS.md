@@ -167,6 +167,11 @@ Dois ZIPs: `ARQUIVOS-COM-CATALOGO-DAS-COMPOSICOES-O-EXCEL.zip` (onerado → regi
   percentual sobre a mão de obra não é publicada. O orçamento usa sempre o preço publicado.
 - No FGV06 do O há um grupo ("IP 07 Torres de Aço") na coluna do subgrupo; tratado como grupo.
 - FGV02 (Tabelas, .xls) e FGV08 (Ocorrências) não são necessários.
+- **A partir de 11/2026** o pacote (ex.: `11-NOVEMBRO.zip`) traz os mesmos relatórios com outro nome, sem o código FGV e com o
+  regime por extenso: `CUSTO - ITENS DE SERVIÇO - ONERADO|DESONERADO.xlsx` (= FGV06) e
+  `PREÇO - ITENS ELEMENTARES - ONERADO|DESONERADO.xlsx` (= FGV04), mais os PDFs (não usados). Conteúdo idêntico (abas `FGV06`/`FGV04`,
+  mesmas colunas). O sistema confere a aba e o título da linha 2 (`(Desonerado)` só no pacote D) contra o nome.
+  Em 11/2026 não veio o FGV07 (como em 10/2026): 4.858 serviços e 3.916 elementares por regime, sem composições analíticas.
 
 ## SICOR-MG (DER-MG / SEINFRA-MG) — 07/2026, Região Leste
 

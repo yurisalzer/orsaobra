@@ -86,4 +86,29 @@ describe("adaptador SCO-Rio (amostra real 09/2026, pacotes O e D)", () => {
     expect(c.precos.some((p) => p.regime === "COM_DESONERACAO")).toBe(false);
     expect(c.itens.some((i) => i.codigo.startsWith("AD 04"))).toBe(false);
   });
+
+  it("nomes publicados a partir de 11/2026 (CUSTO/PREÇO - … - ONERADO|DESONERADO, sem FGV07)", async () => {
+    const NOVO = { "6": "CUSTO -  ITENS DE SERVIÇO", "4": "PREÇO - ITENS ELEMENTARES" } as const;
+    const novos = () => SCO_XLSX().flatMap((f) => {
+      const m = /- ([OD]) \(FGV0([46])\)\.xlsx$/.exec(f);
+      return m ? [arquivo(f, `11-NOVEMBRO/${NOVO[m[2] as "4" | "6"]} - ${m[1] === "D" ? "DESONERADO" : "ONERADO"}.xlsx`)] : [];
+    });
+    const zip = arquivoDeBytes("11-NOVEMBRO.zip", zipSync(Object.fromEntries(await Promise.all(novos().map(async (a) => [a.nome, new Uint8Array(await a.bytes())] as const)))));
+    const id = await identificar([zip], { uf: "RJ" });
+    expect(id.identificacao).toMatchObject({ adaptador: "sco-rio-xlsx", competencia: "2026-09" });
+    expect(id.identificacao.regimes.map((x) => x.codigo)).toEqual(["SEM_DESONERACAO", "COM_DESONERACAO"]);
+    expect(id.identificacao.arquivos).toHaveLength(4);
+    const c = coletor();
+    await adaptadorScoXlsx.ler(novos(), id.identificacao, c.emissor);
+    expect(c.precos.find((p) => p.codigo === "AD 05.05.0050 (/)")).toMatchObject({ regime: "SEM_DESONERACAO", valor: "323.38" });
+    expect(c.precos.some((p) => p.codigo === "AD 04.05.0050 (/)" && p.regime === "COM_DESONERACAO")).toBe(true);
+    expect(c.componentes).toEqual([]);
+    expect(c.ocorrencias.filter((o) => o.severidade === "ERRO")).toEqual([]);
+    // nome que não confere com o conteúdo: onerado com título "(Desonerado)" e aba de outro relatório
+    const trocado = novos().map((a) => a.nome.endsWith("SERVIÇO - ONERADO.xlsx") ? { ...a, nome: a.nome.replace(" - ONERADO", " - DESONERADO") } : a.nome.endsWith("SERVIÇO - DESONERADO.xlsx") ? { ...a, nome: a.nome.replace(" - DESONERADO", " - ONERADO") } : a);
+    expect(await adaptadorScoXlsx.identificar(trocado, { uf: "RJ" })).toMatchObject({ ok: false, motivo: expect.stringMatching(/título da planilha/) });
+    const aba = novos().map((a) => a.nome.endsWith("ELEMENTARES - ONERADO.xlsx") ? { ...a, nome: a.nome.replace("PREÇO - ITENS ELEMENTARES", "CUSTO - ITENS DE SERVIÇO") }
+      : a.nome.endsWith("SERVIÇO - ONERADO.xlsx") ? { ...a, nome: a.nome.replace("CUSTO -  ITENS DE SERVIÇO", "PREÇO - ITENS ELEMENTARES") } : a);
+    expect(await adaptadorScoXlsx.identificar(aba, { uf: "RJ" })).toMatchObject({ ok: false, motivo: expect.stringMatching(/a aba é FGV0[46], mas/) });
+  });
 });

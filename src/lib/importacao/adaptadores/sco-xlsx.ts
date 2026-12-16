@@ -8,7 +8,13 @@
  *  - CATÁLOGO DAS COMPOSIÇÕES - O|D (FGV07)        → componentes e quantidades
  *  - REL DE ITENS ELEMENTARES POR DESCRIÇÃO - O|D (FGV04) → insumos ("elementares") e preços
  * (FGV02 "Tabelas" e FGV08 "Ocorrências" não são necessários.)
- * O FGV07 é opcional: em 10/2026 a Prefeitura publicou os pacotes sem ele.
+ * A partir de 11/2026 os mesmos relatórios vêm com outro nome, sem o código
+ * FGV e com o regime por extenso (conteúdo e abas iguais):
+ *  - "CUSTO - ITENS DE SERVIÇO - ONERADO|DESONERADO.xlsx"   → FGV06
+ *  - "PREÇO - ITENS ELEMENTARES - ONERADO|DESONERADO.xlsx"  → FGV04
+ * A aba de cada arquivo continua com o nome do relatório (FGV04/FGV06/FGV07)
+ * e o título da linha 2 traz "(Desonerado)" no pacote D; ambos são conferidos.
+ * O FGV07 é opcional: em 10/2026 e 11/2026 a Prefeitura publicou os pacotes sem ele.
  * Sem o FGV07 entram os serviços e os elementares com os preços publicados,
  * mas não as composições analíticas (nada é inventado; um aviso registra a falta).
  *
@@ -31,6 +37,8 @@ import { PastaXlsx, texto } from "../leitores/xlsx";
 import type { Adaptador, Emissor, Identificacao } from "../tipos";
 
 const RE_ARQUIVO = /- ([OD]) \(FGV0([467])\)\.xlsx$/i;
+/** Nomes a partir de 11/2026: "CUSTO - ITENS DE SERVIÇO - ONERADO.xlsx", "PREÇO - ITENS ELEMENTARES - DESONERADO.xlsx". */
+const RE_ARQUIVO_EXTENSO = /(ITENS DE SERVI[ÇC]O|ITENS ELEMENTARES|COMPOSI[ÇC][ÕO]ES)\s*-\s*(DES)?ONERADO\.xlsx$/i;
 const RE_SERVICO = /^([A-Z]{2} \d{2}\.\d{2}\.\d{4}) \(([A-Z/])\)(?:\s*\(([A-Z]{3}\d+)\))?\s*$/;
 const RE_ELEMENTAR = /^[A-Z]{3}\d{6}$/;
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -52,24 +60,33 @@ type Rel = "4" | "6" | "7";
 function classificar(arquivos: ArquivoEntrada[]) {
   const achados = new Map<`${Pacote}${Rel}`, ArquivoEntrada>();
   for (const a of arquivos) {
-    const m = RE_ARQUIVO.exec(nomeArq(a));
-    if (m) achados.set(`${m[1].toUpperCase() as Pacote}${m[2] as Rel}`, a);
+    const nome = nomeArq(a);
+    const m = RE_ARQUIVO.exec(nome);
+    if (m) { achados.set(`${m[1].toUpperCase() as Pacote}${m[2] as Rel}`, a); continue; }
+    const e = RE_ARQUIVO_EXTENSO.exec(nome);
+    if (e) {
+      const tipo = e[1].toUpperCase();
+      const rel: Rel = tipo.startsWith("ITENS DE") ? "6" : tipo.startsWith("ITENS EL") ? "4" : "7";
+      achados.set(`${e[2] ? "D" : "O"}${rel}`, a);
+    }
   }
   const pacotes = (["O", "D"] as Pacote[]).filter((p) => (["4", "6", "7"] as Rel[]).some((r) => achados.has(`${p}${r}`)));
   return { achados, pacotes };
 }
 
-/** Lê "REFERÊNCIA: Setembro/2026" (linha 3) → "2026-09". */
-async function referencia(pasta: PastaXlsx): Promise<string | null> {
+/** Lê "REFERÊNCIA: Setembro/2026" (linha 3) → "2026-09" e o título (linha 2). */
+async function cabecalho(pasta: PastaXlsx): Promise<{ competencia: string | null; titulo: string }> {
+  let titulo = "";
   for await (const l of pasta.linhas(pasta.abas[0].nome)) {
+    if (l.numero === 2) titulo = norm(texto(l, 0));
     if (l.numero === 3) {
       const m = /^REFER[ÊE]NCIA:\s*([A-Za-zçÇ]+)\/(\d{4})$/i.exec((texto(l, 0) ?? "").trim());
       const mes = m ? MESES.indexOf(m[1].toLowerCase()) : -1;
-      return mes >= 0 ? `${m![2]}-${String(mes + 1).padStart(2, "0")}` : null;
+      return { competencia: mes >= 0 ? `${m![2]}-${String(mes + 1).padStart(2, "0")}` : null, titulo };
     }
     if (l.numero > 3) break;
   }
-  return null;
+  return { competencia: null, titulo };
 }
 
 export const adaptadorScoXlsx: Adaptador = {
@@ -86,9 +103,17 @@ export const adaptadorScoXlsx: Adaptador = {
     const sem7 = pacotes.filter((p) => !achados.has(`${p}7`));
     if (faltando.length) return { ok: false, motivo: `Pacote SCO incompleto: faltam ${faltando.join("; ")}.` };
     const comps = new Set<string | null>();
-    for (const a of achados.values()) {
-      const r = await referencia(await PastaXlsx.abrir(await a.bytes()));
+    for (const [chave, a] of achados) {
+      const pasta = await PastaXlsx.abrir(await a.bytes());
+      const aba = pasta.abas[0]?.nome ?? "";
+      if (/^FGV\d\d$/i.test(aba) && aba.toUpperCase() !== `FGV0${chave[1]}`) {
+        return { ok: false, motivo: `${nomeArq(a)}: a aba é ${aba}, mas pelo nome o arquivo seria o ${PAPEL[chave[1] as Rel]}.` };
+      }
+      const { competencia: r, titulo } = await cabecalho(pasta);
       if (!r) return { ok: false, motivo: `${nomeArq(a)}: linha "REFERÊNCIA: mês/ano" não encontrada (layout desconhecido).` };
+      if (titulo.includes("(DESONERADO)") !== (chave[0] === "D")) {
+        return { ok: false, motivo: `${nomeArq(a)}: o título da planilha ("${titulo}") não confere com o pacote ${chave[0] === "D" ? "desonerado" : "onerado"} indicado no nome.` };
+      }
       comps.add(r);
     }
     if (comps.size > 1) return { ok: false, motivo: `Os arquivos são de referências diferentes (${[...comps].join(", ")}).` };

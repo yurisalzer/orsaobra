@@ -219,7 +219,7 @@ export function Assistente() {
                 : fonte === "SICOR"
                   ? "Envie o RAR do SICOR-MG (ex.: \"SICOR-MG 07-26.rar\") ou as planilhas da região: AAAAMM_REGIÃO_SEM_DESONERACAO_XLS_SERVICOS.xlsx e ..._XLS_COMPOSICAO.xlsx (e as COM_DESONERACAO, para os dois regimes). Os relatórios de insumos e os PDFs não são usados."
                 : fonte === "SCO"
-                  ? "Envie os ZIPs do SCO (\"ARQUIVOS-COM-CATALOGO-DAS-COMPOSICOES-O-EXCEL.zip\" e/ou \"...-D-EXCEL.zip\") ou os XLSX FGV04, FGV06 e FGV07 de cada pacote. Envie o O (onerado) e o D (desonerado) juntos para ter os dois regimes."
+                  ? "Envie o ZIP mensal do SCO (ex.: \"11-NOVEMBRO.zip\", com CUSTO - ITENS DE SERVIÇO e PREÇO - ITENS ELEMENTARES, ONERADO e DESONERADO), os ZIPs antigos (\"ARQUIVOS-COM-CATALOGO-DAS-COMPOSICOES-O-EXCEL.zip\" e/ou \"...-D-EXCEL.zip\") ou os XLSX soltos (FGV04, FGV06 e, quando publicado, FGV07). Envie o onerado e o desonerado juntos para ter os dois regimes. Os PDFs não são usados."
                   : "Extraia o pacote do SICRO (ex.: rj-07-2026.7z) e selecione os relatórios XLSX (pode selecionar todos; os PDFs não são usados), ou envie-os num ZIP. São necessários: Sintético de Composições de Custos, Materiais, Mão de Obra e Equipamentos (com e sem desoneração) e Analítico de Composições de Custos."}
             {" "}Os arquivos são lidos no seu computador; só os dados extraídos são enviados ao servidor.
           </p>
