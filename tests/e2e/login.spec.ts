@@ -22,7 +22,7 @@ test("política de privacidade é pública e tem link no login e no cadastro", a
   await expect(page).toHaveURL(/\/privacidade$/);
   await expect(page.getByRole("heading", { name: "Política de Privacidade" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Seus direitos (LGPD)" })).toBeVisible();
-  await expect(page.locator("main a[href^='mailto:']")).toHaveCount(1);
+  await expect(page.locator("main a[href^='mailto:']")).toHaveAttribute("href", "mailto:contato@yws.eng.br");
   await page.goto("/cadastro");
   await expect(page.getByRole("link", { name: "Política de Privacidade" })).toHaveAttribute("href", "/privacidade");
 });

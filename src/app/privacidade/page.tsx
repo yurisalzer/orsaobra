@@ -1,13 +1,10 @@
 import Link from "next/link";
-import { destinoContato } from "@/lib/contato/contato";
 
 export const metadata = { title: "Política de Privacidade — Orçamento de Obras" };
-// o e-mail de contato vem da configuração do servidor (CONTATO_EMAIL)
-export const dynamic = "force-dynamic";
+const CONTATO = "contato@yws.eng.br";
 
 /** Página pública (sem login): exigida pelo Google para o app de backup e linkada no login e no cadastro. */
 export default function PaginaPrivacidade() {
-  const contato = destinoContato();
   const secoes: { titulo: string; texto: React.ReactNode }[] = [
     { titulo: "Quem somos", texto: "O Orçamento de Obras (orca.yws.eng.br) é um sistema para elaborar orçamentos de obras públicas e privadas." },
     {
@@ -27,7 +24,7 @@ export default function PaginaPrivacidade() {
       titulo: "Seus direitos (LGPD)",
       texto: "Você pode pedir acesso, correção ou exclusão dos seus dados pelo e-mail de contato abaixo.",
     },
-    { titulo: "Contato", texto: <a href={`mailto:${contato}`} className="font-medium text-marca-700 underline">{contato}</a> },
+    { titulo: "Contato", texto: <a href={`mailto:${CONTATO}`} className="font-medium text-marca-700 underline">{CONTATO}</a> },
   ];
   return (
     <main className="flex flex-1 items-start justify-center px-4 py-8">
