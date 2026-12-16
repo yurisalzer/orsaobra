@@ -207,7 +207,7 @@ export function Assistente() {
             {fonte === "SINAPI"
               ? "Envie o ZIP oficial \"SINAPI-AAAA-MM-formato-xlsx.zip\" (ou a planilha SINAPI_Referência_AAAA_MM.xlsx)."
               : fonte === "EMOP"
-                ? "Envie o RAR mensal da EMOP (ex.: 092026.rar) ou os arquivos DBF (EMOP, DIPR, COMP, MAT, ELEM, REUT)."
+                ? "Envie o RAR mensal da EMOP (ex.: 112026.rar) ou os seis arquivos EMOP, DIPR, COMP, MAT, ELEM e REUT — em XLSX (a partir de 11/2026) ou DBF (até 10/2026). O catálogo e o PDF que vêm no RAR não são usados."
                 : fonte === "DER-ES"
                   ? "Envie o ZIP da tabela referencial do DER-ES (ex.: \"TABELA REFERENCIAL OBRAS - DER-ES - 2026-09 - SET.zip\") ou as planilhas XLSX de serviços, composições e insumos. Os PDFs não são usados."
                 : fonte === "SIURB"

@@ -58,7 +58,36 @@ ZIP com:
   (composição).
 - Não depende do regime (uma única aba).
 
-## EMOP-RJ (DBF dBase III, codificação CP850)
+## EMOP-RJ — XLSX (a partir de 11/2026)
+
+A partir do boletim de 11/2026 (`112026.rar`) a EMOP deixou de publicar os
+DBF. O RAR traz as mesmas seis tabelas em XLSX (`EMOP1126.xlsx`,
+`DIPR1126.xlsx`, `COMP1126.xlsx`, `MAT1126.xlsx`, `ELEM1126.xlsx`,
+`REUT1126.xlsx`), mais o "Catálogo de Composição de Serviços" (XLSX/DOCX) e o
+Catálogo de Referência em PDF, que o sistema não usa.
+
+- Cada XLSX tem uma aba (`EMOP1126` etc.) e, na 1ª linha, **os mesmos nomes de
+  campos do DBF** (tabela abaixo). Adaptador `emop-xlsx`; as regras de
+  leitura (regime, índices, recálculo) são as mesmas do DBF (`emop-comum.ts`).
+- Textos sem os espaços de preenchimento do DBF. As descrições longas
+  continuam cortadas na largura dos antigos campos (60 no DIPR; 40 no MAT e no
+  REUT), inclusive no meio de palavras: parte com a largura cheia continua na
+  seguinte sem espaço; parte mais curta termina numa quebra (espaço).
+- Números gravados como número do Excel, às vezes com resíduo de ponto
+  flutuante (`1.1964999999999999`); lidos pelo valor exibido (`1.1965`),
+  sempre dentro das casas decimais dos campos do DBF.
+- Não há data de atualização (o DBF tinha no cabeçalho).
+- Registros 11/2026: DIPR/EMOP 22.276, COMP 103.966, MAT 5.269, ELEM 7.221,
+  REUT 1.952 (29.487 itens com preço). Recálculo: 22.063 idênticos ao CUSTO
+  publicado, 203 com diferença de R$ 0,01, 0 divergentes.
+- Limitação herdada do DBF: quando uma parte termina exatamente na largura do
+  campo e a seguinte começa palavra nova, as palavras ficam coladas
+  (`FITOSSANITARIOEM`, `INOX(16X80)`), e o arquivo não permite distinguir esse
+  caso de palavra cortada. Comparado com o Catálogo de 11/2026 (que só traz os
+  60 primeiros caracteres), 633 de 28.750 descrições diferem apenas em espaços
+  nesse trecho (2,2%); nenhuma difere em letras.
+
+## EMOP-RJ (DBF dBase III, codificação CP850) — até 10/2026
 
 RAR mensal `MMAAAA.rar`. Os `.xls` são cópias byte a byte dos `.dbf`.
 O sufixo `MMAA` do nome identifica a competência (`0926` = 09/2026).
