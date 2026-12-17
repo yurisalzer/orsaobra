@@ -236,7 +236,7 @@ test("importa URBEL-BH (planilhas XLS), valida e publica; CPU do PTTS na consult
   await page.getByRole("button", { name: "Buscar" }).click();
   await page.getByRole("link", { name: "71.01.02" }).click();
   await expect(page.getByText(/Composição analítica publicada pela fonte — URBEL-BH MG 07\/2026/)).toBeVisible();
-  await expect(page.getByRole("cell", { name: "31.40.32" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Composição/ }).getByRole("cell", { name: "31.40.32" })).toBeVisible();
   await page.screenshot({ path: "test-results/urbel-composicao.png", fullPage: true });
 });
 
@@ -276,7 +276,7 @@ test("importa SUDECAP-BH (planilhas XLS, com os relatórios de custo horário e 
   await page.getByRole("button", { name: "Buscar" }).click();
   await page.getByRole("link", { name: "01.01.13" }).click();
   await expect(page.getByText(/Composição analítica publicada pela fonte — SUDECAP-BH MG 07\/2026/)).toBeVisible();
-  await expect(page.getByRole("cell", { name: "55.10.75" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Composição/ }).getByRole("cell", { name: "55.10.75" })).toBeVisible();
   await page.screenshot({ path: "test-results/sudecap-composicao.png", fullPage: true });
 });
 

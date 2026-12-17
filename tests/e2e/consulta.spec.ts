@@ -30,7 +30,7 @@ test("busca por código e analítica oficial EMOP", async ({ page }) => {
   await linha.getByRole("link", { name: "01.001.0001-0" }).click();
   await expect(page.getByRole("heading", { name: /Composição analítica publicada pela fonte — EMOP RJ 09\/2026/ })).toBeVisible();
   await expect(page.getByText("Preço publicado (valor oficial)")).toBeVisible();
-  await expect(page.getByRole("row", { name: /02083/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Composição/ }).getByRole("row", { name: /02083/ })).toBeVisible();
 });
 
 test("busca sem acento, troca de regime e analítica SINAPI com subcomposição", async ({ page }) => {
@@ -48,6 +48,33 @@ test("busca sem acento, troca de regime e analítica SINAPI com subcomposição"
   await expect(page.locator("dd").filter({ hasText: "Encargos sociais com desoneração" })).toBeVisible();
   expect(semDes).not.toEqual(await page.locator("dd").filter({ hasText: "com desoneração" }).innerText());
   await page.screenshot({ path: "test-results/consulta-analitica.png", fullPage: true });
+});
+
+test("reforma tributária: CBS, IBS, IVA e créditos da composição e de cada insumo", async ({ page }) => {
+  await entrar(page);
+  await page.goto("/consulta?q=podotatil&tipo=COMPOSICAO");
+  await page.getByRole("link", { name: "104658" }).first().click();
+  const painel = page.getByRole("region", { name: /Reforma tributária — IBS, CBS e créditos/ });
+  await expect(painel).toBeVisible();
+  const lado = painel.locator("aside");
+  // composição inteira: alíquotas oficiais de 2026/2027 e anos ainda não fixados
+  await expect(lado).toContainText("Composição inteira");
+  await expect(lado.getByRole("row", { name: /^2027/ }).first()).toContainText("10,4%");
+  await expect(lado).toContainText("a definir");
+  await expect(lado).toContainText("Na prestação do serviço");
+  // clicar num insumo mostra os valores dele ao lado
+  const primeiro = painel.getByRole("button", { pressed: false }).filter({ hasText: /\d/ }).first();
+  const nome = (await primeiro.innerText()).trim();
+  await primeiro.click();
+  await expect(lado.locator("[data-titulo-detalhe]")).toContainText(nome.slice(0, 20));
+  await expect(lado).toContainText("Perfil:");
+  // estimativa própria para 2029 aparece marcada
+  await painel.getByRole("button", { name: "Premissas da simulação" }).click();
+  await painel.getByLabel("Estimativa CBS 2029").fill("10,5");
+  await painel.getByLabel("Estimativa IBS 2029").fill("1,9");
+  await painel.getByLabel("Estimativa IBS 2029").blur();
+  await expect(lado.getByText("estimativa").first()).toBeVisible();
+  await page.screenshot({ path: "test-results/consulta-iva.png", fullPage: true });
 });
 
 test("buscar com o campo vazio lista todos os itens", async ({ page }) => {
