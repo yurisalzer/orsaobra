@@ -50,10 +50,18 @@ test("busca sem acento, troca de regime e analítica SINAPI com subcomposição"
   await page.screenshot({ path: "test-results/consulta-analitica.png", fullPage: true });
 });
 
-test("reforma tributária: CBS, IBS, IVA e créditos da composição e de cada insumo", async ({ page }) => {
+test("reforma tributária (página de teste do administrador): CBS, IBS, IVA e créditos da composição e de cada insumo", async ({ page }) => {
   await entrar(page);
+  // a tela pública do item não mostra o painel
   await page.goto("/consulta?q=podotatil&tipo=COMPOSICAO");
   await page.getByRole("link", { name: "104658" }).first().click();
+  await expect(page.getByRole("region", { name: /^Composição/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /Reforma tributária/ })).toHaveCount(0);
+  // página de teste, pelo menu do administrador
+  await page.getByRole("navigation").getByRole("link", { name: "Teste: reforma tributária" }).click();
+  await page.getByLabel("Código ou descrição").fill("104658");
+  await page.getByRole("button", { name: "Buscar" }).click();
+  await page.getByRole("link", { name: "104658" }).click();
   const painel = page.getByRole("region", { name: /Reforma tributária — IBS, CBS e créditos/ });
   await expect(painel).toBeVisible();
   const lado = painel.locator("aside");
@@ -74,7 +82,7 @@ test("reforma tributária: CBS, IBS, IVA e créditos da composição e de cada i
   await painel.getByLabel("Estimativa IBS 2029").fill("1,9");
   await painel.getByLabel("Estimativa IBS 2029").blur();
   await expect(lado.getByText("estimativa").first()).toBeVisible();
-  await page.screenshot({ path: "test-results/consulta-iva.png", fullPage: true });
+  await page.screenshot({ path: "test-results/teste-reforma-tributaria.png", fullPage: true });
 });
 
 test("buscar com o campo vazio lista todos os itens", async ({ page }) => {

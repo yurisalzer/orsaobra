@@ -57,6 +57,9 @@ test("administrador cadastra usuário e libera ou bloqueia recursos pelas caixas
   await expect(menu.getByRole("link", { name: "Usuários e Permissões" })).toHaveCount(0);
   await expect(menu.getByRole("link", { name: "Cabeçalhos" })).toHaveCount(0);
   await expect(menu.getByRole("link", { name: "Importações" })).toHaveAttribute("aria-disabled", "true"); // visível, mas só para administradores
+  // página de teste da reforma tributária: só o administrador
+  await expect(menu.getByRole("link", { name: "Teste: reforma tributária" })).toHaveCount(0);
+  expect((await leitor.goto("/teste/reforma-tributaria"))?.status()).toBe(404);
   await leitor.goto("/importacao/nova");
   await expect(leitor.getByText(/exclusiva dos administradores/)).toBeVisible();
   await leitor.goto("/orcamentos");

@@ -18,10 +18,6 @@ import { cotacoes } from "@/lib/referencia/proprios";
 import { FormCotacao } from "./FormCotacao";
 import { normalizarAnaliticaSicro } from "@/lib/referencia/analitica-sicro";
 import { daOrganizacao } from "@/lib/organizacoes/escopo";
-import { explodirComposicao } from "@/lib/tributos/explosao";
-import { classificar } from "@/lib/tributos/perfis";
-import type { InsumoExplodido } from "@/lib/tributos/calculo";
-import { PainelIva } from "./PainelIva";
 
 export const dynamic = "force-dynamic";
 
@@ -93,15 +89,6 @@ export default async function DetalheItem({ params, searchParams }: { params: Pr
     soma = soma.plus(v);
     return v;
   };
-  // Reforma tributária: insumos da composição (aberta até o fim) ou o próprio insumo
-  let iva: { insumos: InsumoExplodido[]; avisos: string[] } = { insumos: [], avisos: [] };
-  if (item.tipo === "COMPOSICAO") {
-    iva = await explodirComposicao(ex, { itemId: id, fonte: item.fonte, oficial: item.oficial, composicaoVersaoId: item.proprio?.composicaoVersaoId ?? null }, ctx);
-  } else {
-    const { perfil, motivo } = classificar({ fonte: item.fonte, codigo: item.codigo, descricao: item.descricao, grupo: item.grupo, tipo: "INSUMO" });
-    iva.insumos = [{ chave: `${item.fonte}:${item.codigo}`, fonte: item.fonte, codigo: item.codigo, descricao: item.descricao, unidade: item.unidade, quantidade: 1, valor: precoItem.valor ? Number(precoItem.valor.toString()) : null, perfil, motivoPerfil: motivo }];
-  }
-
   const linhasCalc = (linhas ?? []).map((l) => ({ l, p: precos.get(l.itemId), v: parcial(l, precos.get(l.itemId)) }));
 
   return (
@@ -158,15 +145,6 @@ export default async function DetalheItem({ params, searchParams }: { params: Pr
           <button className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-50">Aplicar</button>
         </form>
       </section>
-
-      {iva.insumos.length > 0 && (
-        <PainelIva
-          item={{ codigo: item.codigo, descricao: item.descricao, tipo: item.tipo, unidade: item.unidade }}
-          insumos={iva.insumos}
-          precoComposicao={item.tipo === "COMPOSICAO" && precoItem.valor ? Number(precoItem.valor.toString()) : null}
-          avisos={iva.avisos}
-        />
-      )}
 
       {item.tipo === "COMPOSICAO" && (
         <section aria-labelledby="titulo-analitica" className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-5">

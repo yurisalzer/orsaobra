@@ -1,13 +1,18 @@
 # Reforma tributária — IBS, CBS e créditos por composição
 
-Painel na tela de detalhe de um item (Consulta → item). Para uma composição,
+**Em teste:** página `/teste/reforma-tributaria` (menu Administrador → "Teste:
+reforma tributária"), visível só para o administrador geral; os demais
+recebem "página não encontrada". Depois da conferência, o painel
+(`PainelIva`) pode ir para a tela pública do item.
+
+Painel que, para uma composição,
 abre a analítica até os insumos (inclusive auxiliares) e mostra, de 2026 a
 2033, o CBS, o IBS, o IVA (CBS + IBS) embutidos em cada insumo e o crédito que
 geram. Ao clicar num insumo, o painel ao lado mostra os valores dele. É uma
 **simulação**, não apuração fiscal.
 
 Código: `src/lib/tributos/` (parâmetros, perfis, cálculo e abertura da
-composição) e `src/app/(app)/consulta/item/[id]/PainelIva.tsx`.
+composição) e `src/app/(app)/teste/reforma-tributaria/` (página e `PainelIva.tsx`).
 
 ## Parâmetros oficiais (`parametros.ts`)
 

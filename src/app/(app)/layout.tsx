@@ -37,6 +37,7 @@ function montarMenu(u: UsuarioSessao): GrupoMenu[] {
     ]),
     ...grupo("Administrador", [
       { href: "/importacao", rotulo: "Importações", permissao: "IMPORTACAO", semPermissao: "desabilitar" },
+      { href: "/teste/reforma-tributaria", rotulo: "Teste: reforma tributária", se: u.administrador },
       { href: "/conta", rotulo: "Minha conta" },
       { href: "/contato", rotulo: "Contato" },
     ], { sair: true }),
